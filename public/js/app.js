@@ -200,6 +200,7 @@ function configurarMenuPorPerfil() {
   const os = temAcessoModulo('os') && isManager;
   const admin = temAcessoModulo('administracao') && isManager;
   const almox = temAcessoModulo('almoxarifado');
+  const solMateriais=temAcessoModulo('solicitacoes_materiais') || almox;
   const galpao = temAcessoModulo('galpao');
   const pedidosGalpao = temAcessoModulo('pedidos_galpao');
   const rh = temAcessoModulo('rh');
@@ -226,6 +227,7 @@ function configurarMenuPorPerfil() {
   $('cardOS')?.classList.toggle('hidden', !os);
   $('cardAdmin')?.classList.toggle('hidden', !admin);
   $('cardAlmoxarifado')?.classList.toggle('hidden', !almox);
+  $('cardSolicitacoesMateriais')?.classList.toggle('hidden', !solMateriais);
   $('cardGalpao')?.classList.toggle('hidden', !galpao);
   $('cardManairaIa')?.classList.toggle('hidden', perfil !== 'administrador_principal');
   $('manairaIaFloating')?.classList.toggle('hidden', perfil !== 'administrador_principal');
@@ -6472,3 +6474,8 @@ $('cardTransferenciasAvaria')?.addEventListener('click',()=>window.abrirTransfer
 $('cardOnlineBoletos')?.addEventListener('click',()=>window.abrirSolicitacoesBoletos?.('online'));
 $('cardFinanceiroBoletos')?.addEventListener('click',()=>window.abrirSolicitacoesBoletos?.('financeiro'));
 document.querySelectorAll('[data-sb-area]').forEach(b=>b.addEventListener('click',()=>window.abrirSolicitacoesBoletos?.(b.dataset.sbArea)));
+
+// Solicitações digitais: página própria, acessível pelo novo módulo e pelo Almoxarifado.
+$('cardSolicitacoesMateriais')?.addEventListener('click',()=>window.open('/solicitacoes-materiais.html','_self'));
+$('btnAlmoxSolicitacoes')?.addEventListener('click',()=>window.open('/solicitacoes-materiais.html?visao=almox','_self'));
+$('btnSolicitacoesAcessar')?.addEventListener('click',()=>window.open('/solicitacoes-materiais.html','_self'));

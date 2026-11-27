@@ -80,8 +80,14 @@ async function initDb() {
 
 
 
+  // V74.44: solicitações digitais integradas ao estoque do Almoxarifado.
+  await query(fs.readFileSync(path.join(__dirname, 'modules', 'solicitacoes-materiais', 'schema.sql'), 'utf8'));
+
   // V73.4: fila XML integrada ao Recebimento (sem apagar tabelas atuais).
   await query(fs.readFileSync(path.join(__dirname, 'modules', 'recebimento', 'xml-sync.schema.sql'), 'utf8'));
+
+  // V74.42: conferência física por item, lotes e validades.
+  await query(fs.readFileSync(path.join(__dirname, 'modules', 'recebimento', 'conferencia.schema.sql'), 'utf8'));
 
   // V71: Pontos Extras (tabelas independentes).
   await query(fs.readFileSync(path.join(__dirname, 'modules', 'pontos-extras', 'schema.sql'), 'utf8'));
@@ -130,6 +136,7 @@ async function initDb() {
       ('os', 'Ordem de Serviço', 'Gestão operacional das ordens de serviço.', 20, TRUE),
       ('administracao', 'Administração', 'Usuários, hierarquia, setores e acessos.', 30, TRUE),
       ('almoxarifado', 'Almoxarifado', 'Estoque, entradas, saídas e histórico de materiais.', 40, TRUE),
+      ('solicitacoes_materiais', 'Solicitações', 'Requisições digitais de materiais ao almoxarifado.', 45, TRUE),
       ('galpao', 'Galpão', 'Produtos, estoque por validade, entradas, saídas e histórico.', 50, TRUE),
       ('pedidos_galpao', 'Pedidos ao Galpão', 'Sugestões de reposição e guia PDF sem movimentação de estoque.', 55, TRUE),
       ('rh', 'RH', 'Chamados, pedidos e futuras rotinas de Recursos Humanos.', 60, TRUE),

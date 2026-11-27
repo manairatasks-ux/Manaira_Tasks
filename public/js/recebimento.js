@@ -2,7 +2,7 @@
 (() => {
   let tab='notas',notaAtual=null, retornoFoco=null;
   const xmlFiltro={aba:'pendentes',mes:(()=>{const partes=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Fortaleza',year:'numeric',month:'2-digit'}).formatToParts(new Date());return partes.find(x=>x.type==='year').value+'-'+partes.find(x=>x.type==='month').value})(),pagina:1,busca:''};
-  const painelFiltro={modo:'hoje',inicio:null,fim:null,busca:'',paginas:{recebidas:1,cpd:1,pendencias:1,lancadas:1}};
+  const painelFiltro={modo:'hoje',inicio:null,fim:null,busca:'',paginas:{recebidas:1,conferencia:1,cpd:1,pendencias:1,lancadas:1}};
   const el=()=>document.getElementById('recebimentoPanel');
   const e=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const moeda=v=>Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
@@ -10,6 +10,8 @@
   const hoje=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Fortaleza',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
   const aviso=(m,erro=false)=>{const x=document.getElementById('recAviso');if(x){x.textContent=m;x.style.color=erro?'#ad3030':'#176a4e'}};
   function fecharDetalhe(){
+    const area=document.getElementById('recConferencia');
+    if(area?.dataset?.unsaved==='1'&&!confirm('Existem dados de conferência não salvos. Deseja fechar e descartá-los?'))return;
     notaAtual=null;
     const modal=document.getElementById('recModal');
     if(modal)modal.remove();
@@ -36,7 +38,7 @@
       modal.innerHTML=`<section class="rec-modal" role="dialog" aria-modal="true" aria-labelledby="recModalTitulo"><div class="rec-modal-head"><strong id="recModalTitulo">Detalhes da nota fiscal</strong><button type="button" class="rec-modal-close" aria-label="Fechar detalhes">×</button></div><div class="rec-modal-content" id="recDetalhe"></div></section>`;
       document.body.appendChild(modal);
       modal.querySelector('.rec-modal-close').onclick=fecharDetalhe;
-      modal.addEventListener('click',ev=>{if(ev.target===modal)fecharDetalhe()});
+      // Clique fora não fecha: protege preenchimento de lotes e validades no celular.
       document.addEventListener('keydown',teclaModal);
       document.body.classList.add('rec-modal-open');
       modal.querySelector('.rec-modal-close').focus();
@@ -208,14 +210,15 @@
     const area=document.getElementById('recBody');if(area&&!area.querySelector('.rec-board'))area.innerHTML='<div class="rec-card" role="status" aria-live="polite">Carregando quadro de notas...</div>';
     const painel=await api('/api/recebimento/notas/painel?'+qs.toString());
     const definicoes=[
-      {id:'recebidas',titulo:'1. Recebidas',sub:'Recebimento · aguardando subir ao CPD',classe:'rec-stage-recebidas'},
-      {id:'cpd',titulo:'2. No CPD',sub:'Recebidas pela Cibele · aguardando lançamento',classe:'rec-stage-cpd'},
-      {id:'pendencias',titulo:'3. Pendências',sub:'Produtos para cadastrar ou divergências',classe:'rec-stage-pendencias'},
-      {id:'lancadas',titulo:'4. Lançadas',sub:'Notas finalizadas pelo CPD',classe:'rec-stage-lancadas'}
+      {id:'recebidas',titulo:'1. Recebidas',sub:'Aguardando conferência física',classe:'rec-stage-recebidas'},
+      {id:'conferencia',titulo:'2. Em conferência',sub:'Itens, quantidades, lotes e validades',classe:'rec-stage-conferencia'},
+      {id:'cpd',titulo:'3. No CPD',sub:'Recebidas pela Cibele · aguardando lançamento',classe:'rec-stage-cpd'},
+      {id:'pendencias',titulo:'4. Pendências',sub:'Produtos para cadastrar ou divergências',classe:'rec-stage-pendencias'},
+      {id:'lancadas',titulo:'5. Lançadas',sub:'Notas finalizadas pelo CPD',classe:'rec-stage-lancadas'}
     ];
     const rotuloStatus={NAO_RECEBIDA_CPD:'Recebida no mercado',RECEBIDA_CPD:'No CPD',PRODUTOS_CADASTRAR:'Cadastro de produtos',DIVERGENCIA:'Divergência',LANCADA:'Lançada'};
     const total=definicoes.reduce((s,g)=>s+(painel.grupos[g.id]?.total||0),0);
-    const cardNota=n=>`<article class="rec-board-note"><div class="rec-board-note-top"><strong>${e(n.fornecedor)}</strong><span class="rec-board-note-num">NF ${e(n.numero)}</span></div><div class="rec-board-note-value">${moeda(n.valor)}</div><div class="rec-board-note-meta"><span>📅 ${data(n.recebido_em)}</span><span>${n.origem==='PAPEL'?'📄 Papel':'📱 Mensagem'}</span></div><div class="rec-board-note-status"><span class="rec-status ${e(n.status)}">${e(n.status==='LANCADA'&&n.lancamento_origem==='AUTOMATICO'?'Lançada automaticamente':n.status==='LANCADA'?'Lançada manualmente':rotuloStatus[n.status]||n.status)}</span></div><button type="button" class="rec-btn secondary rec-board-open" data-nota="${Number(n.id)}">Abrir nota</button></article>`;
+    const cardNota=n=>`<article class="rec-board-note"><div class="rec-board-note-top"><strong>${e(n.fornecedor)}</strong><span class="rec-board-note-num">NF ${e(n.numero)}</span></div><div class="rec-board-note-value">${moeda(n.valor)}</div><div class="rec-board-note-meta"><span>📅 ${data(n.recebido_em)}</span><span>${n.origem==='PAPEL'?'📄 Papel':'📱 Mensagem'}</span></div><div class="rec-board-note-status"><span class="rec-status ${e(n.status)}">${e(n.conferencia_status==='AGUARDANDO_SUPERVISOR'?'Aguardando supervisor':n.conferencia_status==='EM_ANDAMENTO'?'Conferência em andamento':n.conferencia_status==='LIBERADA'&&n.status==='NAO_RECEBIDA_CPD'?'Conferência liberada':n.status==='LANCADA'&&n.lancamento_origem==='AUTOMATICO'?'Lançada automaticamente':n.status==='LANCADA'?'Lançada manualmente':rotuloStatus[n.status]||n.status)}</span></div>${n.conferente_nome?`<span class="rec-muted" style="font-size:11px">Conferente: ${e(n.conferente_nome)}</span>`:''}<button type="button" class="rec-btn secondary rec-board-open" data-nota="${Number(n.id)}">Abrir nota</button></article>`;
     document.getElementById('recBody').innerHTML=`
       <section class="rec-card rec-board-filters" aria-label="Filtros das notas fiscais">
         <div class="rec-top"><div><h3>Quadro de notas fiscais</h3><p class="rec-muted">${total} nota(s) no período selecionado · cada coluna mostra até ${painel.limite} notas por página.</p></div></div>
@@ -271,8 +274,85 @@
     });
     if(notaAtual){const n=itens.find(x=>String(x.id)===String(notaAtual));if(n)await detalhe(n);else fecharDetalhe()}
   }
+  // V74.43: paginação da conferência e atualização local após salvar, sem reconstruir toda a nota.
+  async function carregarConferencia(notaId){
+    const area=document.getElementById('recConferencia');if(!area)return;
+    let d;try{d=await api(`/api/recebimento/notas/${notaId}/conferencia`)}catch(err){area.textContent='Erro ao consultar conferência: '+err.message;return}
+    const botaoDanfe=d.chave_xml?`<button type="button" class="rec-btn secondary rec-conf-danfe">Visualizar DANFE</button>`:'';
+    const vincularDanfe=()=>{const b=area.querySelector('.rec-conf-danfe');if(b)b.onclick=()=>abrirDocumentoFiscal(d.chave_xml,'pdf',b)};
+    if(!d.conferencia){
+      area.innerHTML=`<h4>Conferência de mercadorias</h4>${botaoDanfe}<p class="rec-conf-muted">Os produtos são carregados do XML integral. A conferência não realiza lançamento no GZ.</p>${d.possui_xml&&d.nota_status==='NAO_RECEBIDA_CPD'?'<button class="rec-btn" id="recIniciarConf">Iniciar conferência dos produtos</button>':'<p class="rec-notice">Nota finalizada ou sem XML integral. Solicite regularização.</p>'}`;
+      vincularDanfe();const btn=area.querySelector('#recIniciarConf');if(btn)btn.onclick=async()=>{try{btn.disabled=true;await api(`/api/recebimento/notas/${notaId}/conferencia/iniciar`,{method:'POST',body:'{}'});await carregarConferencia(notaId)}catch(err){alert(err.message);btn.disabled=false}};return;
+    }
+    const cf=d.conferencia, itens=cf.itens||[], tamanho=6;
+    let pagina=0,alterado=false;
+    const editavel=cf.status==='EM_ANDAMENTO'&&(Number(cf.responsavel_id)===Number(d.usuario_id)||d.administrador);
+    const qtd=v=>Number(v||0).toLocaleString('pt-BR',{maximumFractionDigits:4});
+    const paginaTotal=()=>Math.max(1,Math.ceil(itens.length/tamanho));
+    const completo=()=>itens.filter(i=>i.conferido).length;
+    const escapeCampo=v=>e(String(v??''));
+    const loteLinha=(l={})=>`<div class="rec-conf-lote"><input class="conf-lote" aria-label="Lote" maxlength="90" value="${escapeCampo(l.lote)}" placeholder="Lote (opcional)" ${editavel?'':'disabled'}><input type="date" aria-label="Validade" class="conf-validade" value="${escapeCampo(l.validade)}" ${editavel?'':'disabled'}><input type="number" aria-label="Quantidade recebida" class="conf-quantidade" min="0.0001" step="0.0001" value="${escapeCampo(l.quantidade)}" placeholder="Qtd." ${editavel?'':'disabled'}>${editavel?'<button type="button" class="rec-btn secondary conf-remover-lote" title="Remover validade">×</button>':''}</div>`;
+    const statusItem=i=>i.conferido?'<span class="rec-conf-done">✓ Salvo</span>':'<span class="rec-conf-pending">Não conferido</span>';
+    const renderItem=item=>{
+      const total=(item.lotes||[]).reduce((v,l)=>v+Number(l.quantidade||0),0);
+      return `<section class="rec-conf-item" data-item="${Number(item.id)}"><header class="rec-conf-item-head"><strong>${item.numero_item}. ${e(item.descricao)}</strong>${statusItem(item)}</header><div class="rec-conf-side-by-side"><div class="rec-conf-xml"><div class="rec-conf-col-title">NA NOTA FISCAL</div><div class="rec-conf-nf-qty">${qtd(item.quantidade_nf)} <small>${e(item.unidade)}</small></div><div class="rec-conf-ref">Código: ${e(item.codigo||'—')}</div><div class="rec-conf-ref">EAN: ${e(item.ean||'—')}</div></div><div class="rec-conf-physical"><div class="rec-conf-col-title">CONFERÊNCIA FÍSICA</div><div class="rec-conf-received">Recebido: <b>${qtd(total)} ${e(item.unidade)}</b></div><div class="rec-conf-lotes-header"><span>Lote</span><span>Validade</span><span>Quantidade</span><span></span></div><div class="conf-lotes">${(item.lotes||[]).map(loteLinha).join('')}</div>${editavel?'<button type="button" class="rec-btn secondary conf-add-lote">+ Outra validade</button>':''}</div></div><div class="rec-conf-bottom"><label>Ocorrência<select class="conf-ocorrencia" ${editavel?'':'disabled'}>${[['NENHUMA','Sem divergência'],['FALTA','Falta'],['EXCESSO','Excesso'],['AVARIA','Avaria'],['VALIDADE_CURTA','Validade curta/vencida'],['OUTRA','Outra']].map(([v,t])=>`<option value="${v}" ${item.ocorrencia===v?'selected':''}>${t}</option>`).join('')}</select></label><label>Observação<input class="conf-observacao" maxlength="1000" value="${escapeCampo(item.observacao)}" placeholder="Motivo, quando necessário" ${editavel?'':'disabled'}></label><label class="rec-conf-check"><input class="conf-conferido" type="checkbox" ${item.conferido?'checked':''} ${editavel?'':'disabled'}> Conferido</label>${editavel?'<button type="button" class="rec-btn conf-salvar">Salvar item</button>':''}</div><p class="rec-conf-feedback" role="status" aria-live="polite"></p></section>`;
+    };
+    area.innerHTML=`<div class="rec-conf-toolbar"><div><h4>Conferência física · itens da NF-e</h4><p class="rec-conf-muted">Responsável: ${e(cf.responsavel_nome)} · ${e(cf.status==='EM_ANDAMENTO'?'Em andamento':cf.status==='AGUARDANDO_SUPERVISOR'?'Aguardando supervisor':'Liberada')}</p></div>${botaoDanfe}</div><div class="rec-conf-progress"><span id="recConfProgress">${completo()} de ${itens.length} itens conferidos</span><span>Exibição de 6 itens por página</span></div><div class="rec-conf-pager"><button type="button" class="rec-btn secondary" id="recConfAnterior">Anterior</button><span id="recConfPagina"></span><button type="button" class="rec-btn secondary" id="recConfProximo">Próxima</button></div><div id="recConfItens"></div><div class="rec-conf-actions">${editavel?'<button class="rec-btn" id="recConcluirConf" disabled>Concluir conferência</button>':''}${cf.status==='AGUARDANDO_SUPERVISOR'&&d.administrador?'<button class="rec-btn" id="recAprovarConf">Aprovar divergências e liberar ao CPD</button>':''}</div>${cf.status==='AGUARDANDO_SUPERVISOR'?'<p class="rec-notice">Divergências dependem da aprovação de um administrador.</p>':''}${cf.status==='LIBERADA'?'<p class="rec-notice">Liberada ao CPD. Não confirma lançamento fiscal ou estoque no GZ.</p>':''}`;
+    vincularDanfe();
+    const atualizarProgresso=()=>{const label=area.querySelector('#recConfProgress'),concluir=area.querySelector('#recConcluirConf');if(label)label.textContent=`${completo()} de ${itens.length} itens conferidos`;if(concluir)concluir.disabled=completo()!==itens.length||alterado};
+    const desenharPagina=()=>{
+      const lista=area.querySelector('#recConfItens');if(!lista)return;
+      lista.innerHTML=itens.slice(pagina*tamanho,(pagina+1)*tamanho).map(renderItem).join('');
+      area.querySelector('#recConfPagina').textContent=`Página ${pagina+1} de ${paginaTotal()}`;
+      area.querySelector('#recConfAnterior').disabled=pagina===0;
+      area.querySelector('#recConfProximo').disabled=pagina>=paginaTotal()-1;
+      alterado=false;area.dataset.unsaved='0';atualizarProgresso();
+    };
+    const sujo=()=>{alterado=true;area.dataset.unsaved='1';atualizarProgresso()};
+    const navegar=delta=>{if(alterado&&!confirm('Existem dados não salvos nesta página. Deseja descartá-los?'))return;pagina=Math.max(0,Math.min(paginaTotal()-1,pagina+delta));desenharPagina()};
+    area.querySelector('#recConfAnterior').onclick=()=>navegar(-1);
+    area.querySelector('#recConfProximo').onclick=()=>navegar(1);
+    const lista=area.querySelector('#recConfItens');
+    lista.addEventListener('input',ev=>{if(ev.target.matches('input,select,textarea'))sujo()});
+    lista.addEventListener('change',ev=>{if(ev.target.matches('input,select,textarea'))sujo()});
+    lista.addEventListener('click',async ev=>{
+      const sec=ev.target.closest('.rec-conf-item');if(!sec||!editavel)return;
+      const lotes=sec.querySelector('.conf-lotes');
+      if(ev.target.closest('.conf-add-lote')){lotes.insertAdjacentHTML('beforeend',loteLinha());sujo();return}
+      if(ev.target.closest('.conf-remover-lote')){ev.target.closest('.rec-conf-lote').remove();sujo();return}
+      const btn=ev.target.closest('.conf-salvar');if(!btn)return;
+      const linhas=[...sec.querySelectorAll('.rec-conf-lote')].map(row=>({lote:row.querySelector('.conf-lote').value,validade:row.querySelector('.conf-validade').value,quantidade:row.querySelector('.conf-quantidade').value}));
+      if(linhas.some(l=>!l.validade||!Number.isFinite(Number(l.quantidade))||Number(l.quantidade)<=0)){alert('Preencha validade e quantidade positiva em todas as linhas.');return}
+      const body={lotes:linhas,ocorrencia:sec.querySelector('.conf-ocorrencia').value,observacao:sec.querySelector('.conf-observacao').value,conferido:sec.querySelector('.conf-conferido').checked};
+      const feedback=sec.querySelector('.rec-conf-feedback');
+      try{
+        btn.disabled=true;btn.textContent='Salvando...';
+        await api(`/api/recebimento/notas/${notaId}/conferencia/itens/${sec.dataset.item}`,{method:'PUT',body:JSON.stringify(body)});
+        const item=itens.find(i=>String(i.id)===sec.dataset.item);
+        if(item){Object.assign(item,body);item.lotes=linhas.map(l=>({...l,quantidade:Number(l.quantidade)}));}
+        sec.querySelector('.rec-conf-item-head span').outerHTML=statusItem(item);
+        sec.querySelector('.rec-conf-received b').textContent=`${qtd(linhas.reduce((v,l)=>v+Number(l.quantidade),0))} ${item.unidade}`;
+        alterado=[...lista.querySelectorAll('.rec-conf-item')].some(row=>row!==sec&&row.dataset.dirty==='1');
+        sec.dataset.dirty='0';area.dataset.unsaved=alterado?'1':'0';atualizarProgresso();
+        feedback.textContent='✓ Salvo com sucesso';feedback.className='rec-conf-feedback rec-conf-success';
+      }catch(err){feedback.textContent='Não foi salvo: '+err.message;feedback.className='rec-conf-feedback rec-conf-error'}
+      finally{btn.disabled=false;btn.textContent='Salvar item'}
+    });
+    lista.addEventListener('input',ev=>{const sec=ev.target.closest('.rec-conf-item');if(sec)sec.dataset.dirty='1'});
+    const concluir=area.querySelector('#recConcluirConf');if(concluir)concluir.onclick=async()=>{
+      if(alterado){alert('Salve os dados alterados antes de concluir.');return}
+      if(!confirm('Todos os itens foram conferidos? Finalizar e enviar ao fluxo do CPD?'))return;
+      try{concluir.disabled=true;await api(`/api/recebimento/notas/${notaId}/conferencia/concluir`,{method:'POST',body:'{}'});await carregarConferencia(notaId)}catch(err){alert(err.message);concluir.disabled=false}
+    };
+    const aprovar=area.querySelector('#recAprovarConf');if(aprovar)aprovar.onclick=async()=>{
+      const justificativa=prompt('Justifique a aprovação (mínimo 10 caracteres):');if(justificativa===null)return;
+      try{aprovar.disabled=true;await api(`/api/recebimento/notas/${notaId}/conferencia/aprovar`,{method:'POST',body:JSON.stringify({justificativa})});await carregarConferencia(notaId)}catch(err){alert(err.message);aprovar.disabled=false}
+    };
+    desenharPagina();
+  }
   async function detalhe(n){if(!n)throw new Error('Nota não encontrada');notaAtual=n.id;const [completa,eventos,anexos,perfil]=await Promise.all([api(`/api/recebimento/notas/${n.id}/detalhe`),api(`/api/recebimento/notas/${n.id}/eventos`),api(`/api/recebimento/notas/${n.id}/anexos`),api('/api/recebimento/cpd/perfil')]);n=completa;
-    montarModal().innerHTML=`<div class="rec-card"><div class="rec-top"><h3>Nota ${e(n.numero)} · ${e(n.fornecedor)}</h3><span class="rec-status ${e(n.status)}">${e(n.status)}</span></div><p><b>Código fornecedor:</b> ${e(n.codigo_fornecedor||'Não informado')} · <b>Valor:</b> ${moeda(n.valor)} · <b>Origem:</b> ${n.origem==='PAPEL'?'Papel':'Mensagem'} · <b>Registrada por:</b> ${e(n.recebido_por_nome)}</p><p><b>CPD:</b> ${e(n.cpd_por_nome||'Ainda não recebido')} · <b>Pendência:</b> ${e(n.pendencia||'Nenhuma')}</p><h4>Duplicatas</h4><div class="rec-table-wrap"><table class="rec-table"><thead><tr><th>Número</th><th>Vencimento</th><th>Valor</th></tr></thead><tbody>${(Array.isArray(n.duplicatas)?n.duplicatas:[]).map(d=>`<tr><td>${e(d.numero)}</td><td>${e(d.vencimento)}</td><td>${moeda(d.valor)}</td></tr>`).join('')}</tbody></table></div><h4>Anexos</h4><div id="recAnexos">${anexos.map(a=>`<button class="rec-btn secondary" data-anexo="${a.id}">${e(a.nome_original)}</button>`).join(' ')||'<p class="rec-muted">Nenhum anexo.</p>'}</div><div class="rec-upload"><p class="rec-muted">Anexe uma foto legível ou um PDF da nota (até 8 MB por arquivo).</p><div class="rec-upload-actions"><button type="button" class="rec-btn secondary" id="recEscolherArquivo">📁 Escolher arquivo</button><button type="button" class="rec-btn secondary" id="recTirarFoto">📷 Tirar foto</button></div><input type="file" id="recArquivo" accept="image/jpeg,image/png,image/webp,application/pdf" class="rec-file-hidden" tabindex="-1"><input type="file" id="recCamera" accept="image/*" capture="environment" class="rec-file-hidden" tabindex="-1"><div id="recArquivoPreview" class="rec-upload-preview" aria-live="polite" hidden></div><div class="rec-actions"><button type="button" class="rec-btn" id="recEnviarArquivo" disabled>Enviar anexo</button><button type="button" class="rec-btn secondary" id="recLimparArquivo" hidden>Cancelar</button></div><p id="recUploadAviso" class="rec-muted" role="status" aria-live="polite"></p></div>${perfil.autorizado?`<hr><h4>Movimentar nota no CPD</h4><div class="rec-grid"><div><label>Operação</label><select class="rec-filter" id="recAcao">${[['RECEBER_CPD','Confirmar recebimento físico/digital'],['PENDENCIA','Produtos para cadastrar'],['DIVERGENCIA','Informar divergência'],['RESOLVER','Resolver pendência'],['LANCAR','Marcar como lançada']].map(x=>`<option value="${x[0]}">${x[1]}</option>`).join('')}</select></div><div><label>PIN pessoal do CPD</label><input class="rec-filter" type="password" id="recPin" autocomplete="off"></div></div><p><textarea class="rec-filter" id="recObs" placeholder="Motivo ou observação (obrigatório em pendências)"></textarea></p><button class="rec-btn" id="recConfirmar">Confirmar operação</button>`:'<p class="rec-notice">Somente o responsável habilitado pelo administrador pode confirmar ou alterar o status no CPD.</p>'}<h4>Histórico de eventos</h4><div class="rec-table-wrap"><table class="rec-table"><tbody>${eventos.map(x=>`<tr><td>${data(x.criado_em)}</td><td>${e(x.usuario)}</td><td>${e(x.acao)}</td><td>${e(x.detalhes)}</td></tr>`).join('')}</tbody></table></div></div>`;
+    montarModal().innerHTML=`<div class="rec-card"><div class="rec-top"><h3>Nota ${e(n.numero)} · ${e(n.fornecedor)}</h3><span class="rec-status ${e(n.status)}">${e(n.status)}</span></div><p><b>Código fornecedor:</b> ${e(n.codigo_fornecedor||'Não informado')} · <b>Valor:</b> ${moeda(n.valor)} · <b>Origem:</b> ${n.origem==='PAPEL'?'Papel':'Mensagem'} · <b>Registrada por:</b> ${e(n.recebido_por_nome)}</p><p><b>CPD:</b> ${e(n.cpd_por_nome||'Ainda não recebido')} · <b>Pendência:</b> ${e(n.pendencia||'Nenhuma')}</p><div id="recConferencia" class="rec-conferencia"><p class="rec-muted">Carregando conferência...</p></div><h4>Duplicatas</h4><div class="rec-table-wrap"><table class="rec-table"><thead><tr><th>Número</th><th>Vencimento</th><th>Valor</th></tr></thead><tbody>${(Array.isArray(n.duplicatas)?n.duplicatas:[]).map(d=>`<tr><td>${e(d.numero)}</td><td>${e(d.vencimento)}</td><td>${moeda(d.valor)}</td></tr>`).join('')}</tbody></table></div><h4>Anexos</h4><div id="recAnexos">${anexos.map(a=>`<button class="rec-btn secondary" data-anexo="${a.id}">${e(a.nome_original)}</button>`).join(' ')||'<p class="rec-muted">Nenhum anexo.</p>'}</div><div class="rec-upload"><p class="rec-muted">Anexe uma foto legível ou um PDF da nota (até 8 MB por arquivo).</p><div class="rec-upload-actions"><button type="button" class="rec-btn secondary" id="recEscolherArquivo">📁 Escolher arquivo</button><button type="button" class="rec-btn secondary" id="recTirarFoto">📷 Tirar foto</button></div><input type="file" id="recArquivo" accept="image/jpeg,image/png,image/webp,application/pdf" class="rec-file-hidden" tabindex="-1"><input type="file" id="recCamera" accept="image/*" capture="environment" class="rec-file-hidden" tabindex="-1"><div id="recArquivoPreview" class="rec-upload-preview" aria-live="polite" hidden></div><div class="rec-actions"><button type="button" class="rec-btn" id="recEnviarArquivo" disabled>Enviar anexo</button><button type="button" class="rec-btn secondary" id="recLimparArquivo" hidden>Cancelar</button></div><p id="recUploadAviso" class="rec-muted" role="status" aria-live="polite"></p></div>${perfil.autorizado?`<hr><h4>Movimentar nota no CPD</h4><div class="rec-grid"><div><label>Operação</label><select class="rec-filter" id="recAcao">${[['RECEBER_CPD','Confirmar recebimento físico/digital'],['PENDENCIA','Produtos para cadastrar'],['DIVERGENCIA','Informar divergência'],['RESOLVER','Resolver pendência'],['LANCAR','Marcar como lançada']].map(x=>`<option value="${x[0]}">${x[1]}</option>`).join('')}</select></div><div><label>PIN pessoal do CPD</label><input class="rec-filter" type="password" id="recPin" autocomplete="off"></div></div><p><textarea class="rec-filter" id="recObs" placeholder="Motivo ou observação (obrigatório em pendências)"></textarea></p><button class="rec-btn" id="recConfirmar">Confirmar operação</button>`:'<p class="rec-notice">Somente o responsável habilitado pelo administrador pode confirmar ou alterar o status no CPD.</p>'}<h4>Histórico de eventos</h4><div class="rec-table-wrap"><table class="rec-table"><tbody>${eventos.map(x=>`<tr><td>${data(x.criado_em)}</td><td>${e(x.usuario)}</td><td>${e(x.acao)}</td><td>${e(x.detalhes)}</td></tr>`).join('')}</tbody></table></div></div>`;
+    await carregarConferencia(n.id);
     document.querySelectorAll('#recModal [data-anexo]').forEach(b=>b.onclick=async()=>{try{const x=await api(`/api/recebimento/anexos/${b.dataset.anexo}/abrir`);window.open(x.url,'_blank','noopener,noreferrer')}catch(err){alert(err.message)}});
     // Arquivo e câmera são entradas diferentes para facilitar o uso no celular.
     // capture="environment" solicita a câmera traseira quando o navegador oferece suporte.
