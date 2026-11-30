@@ -200,7 +200,7 @@ function configurarMenuPorPerfil() {
   const os = temAcessoModulo('os') && isManager;
   const admin = temAcessoModulo('administracao') && isManager;
   const almox = temAcessoModulo('almoxarifado');
-  const solMateriais=temAcessoModulo('solicitacoes_materiais') || almox;
+  const solMateriais=temAcessoModulo('solicitacoes_materiais');
   const galpao = temAcessoModulo('galpao');
   const pedidosGalpao = temAcessoModulo('pedidos_galpao');
   const rh = temAcessoModulo('rh');

@@ -7,14 +7,17 @@ function erro(res,e) { return res.status(e.status || 500).json({error:e.status ?
 function falha(msg,status=400) {const e=new Error(msg);e.status=status;throw e;}
 const principal=req=>String(req.user?.perfil||'').toLowerCase()==='administrador_principal';
 async function acesso(req,codigo) { return principal(req)||await modulos.hasAccess(req.user.id,codigo); }
-async function exigeSolicitante(req,res,next){try{ if(await acesso(req,'solicitacoes_materiais') || await acesso(req,'almoxarifado'))return next();return res.status(403).json({error:'Sem acesso às solicitações.'});}catch(e){erro(res,e)}}
+async function exigeSolicitante(req,res,next){try{if(await acesso(req,'solicitacoes_materiais'))return next();return res.status(403).json({error:'Sem acesso ao módulo Solicitações.'});}catch(e){erro(res,e)}}
+async function exigeConsulta(req,res,next){try{if(await acesso(req,'solicitacoes_materiais')||await acesso(req,'almoxarifado'))return next();return res.status(403).json({error:'Sem permissão para consultar solicitações.'});}catch(e){erro(res,e)}}
 async function exigeAlmox(req,res,next){try{if(await acesso(req,'almoxarifado'))return next();return res.status(403).json({error:'Somente usuários do Almoxarifado podem confirmar entregas.'});}catch(e){erro(res,e)}}
-router.get('/permissoes',exigeSolicitante,async(req,res)=>{try{res.json({pode_entregar:await acesso(req,'almoxarifado')})}catch(e){erro(res,e)}});
+router.get('/permissoes',exigeConsulta,async(req,res)=>{try{res.json({pode_entregar:await acesso(req,'almoxarifado'),pode_solicitar:await acesso(req,'solicitacoes_materiais')})}catch(e){erro(res,e)}});
 router.get('/materiais',exigeSolicitante,async(req,res)=>{try{
  const {rows}=await pool.query('SELECT id,descricao,unidade,quantidade_atual,categoria FROM almox_itens WHERE ativo=TRUE ORDER BY descricao LIMIT 2000');res.json(rows);
 }catch(e){erro(res,e)}});
-router.get('/',exigeSolicitante,async(req,res)=>{try{
- const almox=await acesso(req,'almoxarifado') && String(req.query.visao||'')!=='minhas';const status=String(req.query.status||'').toUpperCase();
+router.get('/',exigeConsulta,async(req,res)=>{try{
+ const podeAlmox=await acesso(req,'almoxarifado');const minhaVisao=String(req.query.visao||'')==='minhas';
+ if(minhaVisao && !(await acesso(req,'solicitacoes_materiais')))return res.status(403).json({error:'Sem acesso às suas solicitações.'});
+ const almox=podeAlmox && !minhaVisao;const status=String(req.query.status||'').toUpperCase();
  const filtro=status&&['PENDENTE','ENTREGUE','CANCELADA','FINALIZADAS'].includes(status)?status:null;
  const {rows}=await pool.query(`SELECT s.*,us.nome AS solicitante_nome,ue.nome AS entregador_nome,
  COALESCE((SELECT json_agg(json_build_object('id',i.id,'item_id',i.item_id,'descricao',a.descricao,'unidade',a.unidade,'quantidade',i.quantidade) ORDER BY i.id) FROM almox_solicitacao_itens i JOIN almox_itens a ON a.id=i.item_id WHERE i.solicitacao_id=s.id),'[]'::json) AS itens
@@ -55,7 +58,7 @@ router.post('/:id/entregar',exigeAlmox,async(req,res)=>{
  await c.query('COMMIT');res.json({ok:true,id:s.id,status:'ENTREGUE'});
  }catch(e){if(c)await c.query('ROLLBACK');erro(res,e)}finally{if(c)c.release()}
 });
-router.post('/:id/cancelar',exigeSolicitante,async(req,res)=>{
+router.post('/:id/cancelar',exigeConsulta,async(req,res)=>{
  let c;try{c=await pool.connect();await c.query('BEGIN');
  const s=(await c.query('SELECT * FROM almox_solicitacoes WHERE id=$1 FOR UPDATE',[req.params.id])).rows[0];if(!s)falha('Solicitação não encontrada.',404);
  if(s.status!=='PENDENTE')falha('Não é possível cancelar uma solicitação finalizada.',409);
