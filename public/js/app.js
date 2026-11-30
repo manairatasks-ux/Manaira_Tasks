@@ -479,7 +479,10 @@ async function init() {
     if (temAcessoModulo('atividades')) await carregarSetores(false);
     else { state.setores = []; renderSetores(); }
     state.usuarios = await carregarUsuarios();
-    abrirHome();
+    if (location.hash.startsWith('#almoxarifado') && temAcessoModulo('almoxarifado')) {
+      const sub = location.hash.split('/')[1] || 'dashboard';
+      await abrirAlmoxarifado(['dashboard','estoque','entrada','saida','historico','ajustes'].includes(sub) ? sub : 'dashboard');
+    } else abrirHome();
   } catch {
     localStorage.removeItem('mb_token');
     state.token = null;
@@ -6477,5 +6480,5 @@ document.querySelectorAll('[data-sb-area]').forEach(b=>b.addEventListener('click
 
 // Solicitações digitais: página própria, acessível pelo novo módulo e pelo Almoxarifado.
 $('cardSolicitacoesMateriais')?.addEventListener('click',()=>window.open('/solicitacoes-materiais.html','_self'));
-$('btnAlmoxSolicitacoes')?.addEventListener('click',()=>window.open('/solicitacoes-materiais.html?visao=almox','_self'));
+$('btnAlmoxSolicitacoes')?.addEventListener('click',()=>window.open('/almoxarifado-solicitacoes.html','_self'));
 $('btnSolicitacoesAcessar')?.addEventListener('click',()=>window.open('/solicitacoes-materiais.html','_self'));

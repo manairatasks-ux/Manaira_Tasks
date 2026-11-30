@@ -14,12 +14,12 @@ router.get('/materiais',exigeSolicitante,async(req,res)=>{try{
  const {rows}=await pool.query('SELECT id,descricao,unidade,quantidade_atual,categoria FROM almox_itens WHERE ativo=TRUE ORDER BY descricao LIMIT 2000');res.json(rows);
 }catch(e){erro(res,e)}});
 router.get('/',exigeSolicitante,async(req,res)=>{try{
- const almox=await acesso(req,'almoxarifado');const status=String(req.query.status||'').toUpperCase();
- const filtro=status&&['PENDENTE','ENTREGUE','CANCELADA'].includes(status)?status:null;
+ const almox=await acesso(req,'almoxarifado') && String(req.query.visao||'')!=='minhas';const status=String(req.query.status||'').toUpperCase();
+ const filtro=status&&['PENDENTE','ENTREGUE','CANCELADA','FINALIZADAS'].includes(status)?status:null;
  const {rows}=await pool.query(`SELECT s.*,us.nome AS solicitante_nome,ue.nome AS entregador_nome,
  COALESCE((SELECT json_agg(json_build_object('id',i.id,'item_id',i.item_id,'descricao',a.descricao,'unidade',a.unidade,'quantidade',i.quantidade) ORDER BY i.id) FROM almox_solicitacao_itens i JOIN almox_itens a ON a.id=i.item_id WHERE i.solicitacao_id=s.id),'[]'::json) AS itens
  FROM almox_solicitacoes s LEFT JOIN usuarios us ON us.id=s.solicitante_id LEFT JOIN usuarios ue ON ue.id=s.entregador_id
- WHERE ($1::varchar IS NULL OR s.status=$1) AND ($2::boolean OR s.solicitante_id=$3)
+ WHERE ($1::varchar IS NULL OR s.status=$1 OR ($1='FINALIZADAS' AND s.status IN ('ENTREGUE','CANCELADA'))) AND ($2::boolean OR s.solicitante_id=$3)
  ORDER BY CASE WHEN s.status='PENDENTE' THEN 0 ELSE 1 END, s.criada_em DESC LIMIT 200`,[filtro,almox,req.user.id]);res.json(rows);
 }catch(e){erro(res,e)}});
 router.post('/',exigeSolicitante,async(req,res)=>{
