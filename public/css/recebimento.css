@@ -282,3 +282,14 @@ body.rec-modal-open{overflow:hidden}
   #recebimentoPanel .rec-flow-recebimento .rec-board-col,
   #recebimentoPanel .rec-flow-cpd .rec-board-col{scroll-snap-align:start;}
 }
+
+/* V74.56 — transferência visual: fila, prontas e enviadas no Recebimento; quatro etapas no CPD. */
+#recebimentoPanel .rec-board.rec-flow-recebimento{grid-template-columns:repeat(3,minmax(0,1fr));}
+#recebimentoPanel .rec-board.rec-flow-cpd{grid-template-columns:repeat(4,minmax(0,1fr));}
+#recebimentoPanel .rec-stage-pronta .rec-board-col-head{border-bottom-color:#2f9875;}
+@media(max-width:1100px){
+  #recebimentoPanel .rec-board.rec-flow-recebimento,
+  #recebimentoPanel .rec-board.rec-flow-cpd{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(245px,1fr);grid-template-columns:none;overflow-x:auto;scroll-snap-type:x proximity;overscroll-behavior-x:contain;padding-bottom:8px;}
+  #recebimentoPanel .rec-board.rec-flow-recebimento .rec-board-col,
+  #recebimentoPanel .rec-board.rec-flow-cpd .rec-board-col{scroll-snap-align:start;}
+}

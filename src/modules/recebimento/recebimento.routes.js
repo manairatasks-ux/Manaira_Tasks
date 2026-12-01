@@ -183,7 +183,8 @@ router.get('/notas/painel',asyncRoute(async(req,res)=>{
   cpd:"(n.status='RECEBIDA_CPD' OR (n.status='NAO_RECEBIDA_CPD' AND n.enviado_cpd_em IS NOT NULL AND cf.status='LIBERADA'))",
   pendencias:"(n.status IN ('PRODUTOS_CADASTRAR','DIVERGENCIA') OR (n.status='NAO_RECEBIDA_CPD' AND cf.status='AGUARDANDO_SUPERVISOR'))",
   lancadas:"n.status='LANCADA'",
-  fila:"n.status='NAO_RECEBIDA_CPD' AND n.enviado_cpd_em IS NULL AND (cf.status IS NULL OR cf.status IN ('EM_ANDAMENTO','LIBERADA'))"
+  fila:"n.status='NAO_RECEBIDA_CPD' AND n.enviado_cpd_em IS NULL AND (cf.status IS NULL OR cf.status='EM_ANDAMENTO')",
+  pronta:"n.status='NAO_RECEBIDA_CPD' AND n.enviado_cpd_em IS NULL AND cf.status='LIBERADA'"
  };
  const limite=8;
  // Datas em intervalo, sem converter a coluna: permite aproveitar índice recebido_em.
@@ -198,7 +199,8 @@ router.get('/notas/painel',asyncRoute(async(req,res)=>{
   COUNT(*) FILTER (WHERE ${grupos.cpd})::int AS cpd,
   COUNT(*) FILTER (WHERE ${grupos.pendencias})::int AS pendencias,
   COUNT(*) FILTER (WHERE n.status='LANCADA')::int AS lancadas,
-  COUNT(*) FILTER (WHERE ${grupos.fila})::int AS fila
+  COUNT(*) FILTER (WHERE ${grupos.fila})::int AS fila,
+  COUNT(*) FILTER (WHERE ${grupos.pronta})::int AS pronta
   FROM receb_notas n LEFT JOIN receb_conferencias cf ON cf.nota_id=n.id WHERE ${filtro}`,params);
  const counts=contagens.rows[0];
  const resultado={inicio,fim,limite,grupos:{}};

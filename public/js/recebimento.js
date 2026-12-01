@@ -2,7 +2,7 @@
 (() => {
   let tab='notas',notaAtual=null, retornoFoco=null, modo='recebimento';
   const xmlFiltro={aba:'pendentes',mes:(()=>{const partes=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Fortaleza',year:'numeric',month:'2-digit'}).formatToParts(new Date());return partes.find(x=>x.type==='year').value+'-'+partes.find(x=>x.type==='month').value})(),pagina:1,busca:''};
-  const painelFiltro={modo:'hoje',inicio:null,fim:null,busca:'',paginas:{recebidas:1,conferencia:1,cpd:1,pendencias:1,lancadas:1,fila:1}};
+  const painelFiltro={modo:'hoje',inicio:null,fim:null,busca:'',paginas:{recebidas:1,conferencia:1,cpd:1,pendencias:1,lancadas:1,fila:1,pronta:1}};
   const el=()=>document.getElementById('recebimentoPanel');
   const e=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const moeda=v=>Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
@@ -223,15 +223,16 @@
     const definicoes=[
       {id:'recebidas',titulo:'1. Recebidas',sub:'Aguardando conferência física',classe:'rec-stage-recebidas'},
       {id:'conferencia',titulo:'2. Em conferência',sub:'Itens, quantidades, lotes e validades',classe:'rec-stage-conferencia'},
-      {id:'cpd',titulo:modo==='recebimento'?'2. Enviadas ao CPD':'1. Recebidas',sub:modo==='recebimento'?'Enviadas; aguardando confirmação ou recebidas pelo CPD':'Aguardando confirmação de recebimento ou lançamento',classe:'rec-stage-cpd'},
-      {id:'pendencias',titulo:'2. Pendências',sub:'Produtos para cadastrar ou divergências',classe:'rec-stage-pendencias'},
-      {id:'lancadas',titulo:'3. Lançadas',sub:'Notas finalizadas pelo CPD',classe:'rec-stage-lancadas'},
-      {id:'fila',titulo:'1. Recebidas / Em conferência',sub:'Aguardando conferência ou conferência em andamento',classe:'rec-stage-recebidas'}
+      {id:'cpd',titulo:modo==='recebimento'?'3. Enviadas ao CPD':'2. Recebidas',sub:modo==='recebimento'?'Enviadas; aguardando confirmação ou recebidas pelo CPD':'Aguardando confirmação de recebimento ou lançamento',classe:'rec-stage-cpd'},
+      {id:'pendencias',titulo:'3. Pendências',sub:'Produtos para cadastrar ou divergências',classe:'rec-stage-pendencias'},
+      {id:'lancadas',titulo:'4. Lançadas',sub:'Notas finalizadas pelo CPD',classe:'rec-stage-lancadas'},
+      {id:'fila',titulo:'1. Recebidas / Em conferência',sub:'Aguardando conferência ou conferência em andamento',classe:'rec-stage-recebidas'},
+      {id:'pronta',titulo:modo==='recebimento'?'2. Aguardando envio':'1. Aguardando envio',sub:'Conferidas e liberadas, ainda não encaminhadas ao CPD',classe:'rec-stage-pronta'}
     ];
     const rotuloStatus={NAO_RECEBIDA_CPD:'Recebida no mercado',RECEBIDA_CPD:'No CPD',PRODUTOS_CADASTRAR:'Cadastro de produtos',DIVERGENCIA:'Divergência',LANCADA:'Lançada'};
-    const visiveis=modo==='recebimento'?['fila','cpd'].map(id=>definicoes.find(g=>g.id===id)):['cpd','pendencias','lancadas'].map(id=>definicoes.find(g=>g.id===id));
+    const visiveis=(modo==='recebimento'?['fila','pronta','cpd']:['pronta','cpd','pendencias','lancadas']).map(id=>definicoes.find(g=>g.id===id));
     const total=visiveis.reduce((s,g)=>s+(painel.grupos[g.id]?.total||0),0);
-    const cardNota=n=>`<article class="rec-board-note"><div class="rec-board-note-top"><strong>${e(n.fornecedor)}</strong><span class="rec-board-note-num">NF ${e(n.numero)}</span></div><div class="rec-board-note-value">${moeda(n.valor)}</div><div class="rec-board-note-meta"><span>📅 ${data(n.recebido_em)}</span><span>${n.origem==='PAPEL'?'📄 Papel':'📱 Mensagem'}</span></div><div class="rec-board-note-status"><span class="rec-status ${e(n.status)}">${e(n.conferencia_status==='AGUARDANDO_SUPERVISOR'?'Aguardando supervisor':n.conferencia_status==='EM_ANDAMENTO'?'Conferência em andamento':n.enviado_cpd_em&&n.status==='NAO_RECEBIDA_CPD'?'Aguardando confirmação do CPD':n.conferencia_status==='LIBERADA'&&n.status==='NAO_RECEBIDA_CPD'?'Pronta para enviar ao CPD':n.status==='LANCADA'&&n.lancamento_origem==='AUTOMATICO'?'Lançada automaticamente':n.status==='LANCADA'?'Lançada manualmente':rotuloStatus[n.status]||n.status)}</span></div>${n.conferente_nome?`<span class="rec-muted" style="font-size:11px">Conferente: ${e(n.conferente_nome)}</span>`:''}<button type="button" class="rec-btn secondary rec-board-open" data-nota="${Number(n.id)}">Abrir nota</button></article>`;
+    const cardNota=n=>`<article class="rec-board-note"><div class="rec-board-note-top"><strong>${e(n.fornecedor)}</strong><span class="rec-board-note-num">NF ${e(n.numero)}</span></div><div class="rec-board-note-value">${moeda(n.valor)}</div><div class="rec-board-note-meta"><span>📅 ${data(n.recebido_em)}</span><span>${n.origem==='PAPEL'?'📄 Papel':'📱 Mensagem'}</span></div><div class="rec-board-note-status"><span class="rec-status ${e(n.status)}">${e(n.conferencia_status==='AGUARDANDO_SUPERVISOR'?'Aguardando supervisor':n.conferencia_status==='EM_ANDAMENTO'?'Conferência em andamento':n.enviado_cpd_em&&n.status==='NAO_RECEBIDA_CPD'?'Aguardando confirmação do CPD':n.conferencia_status==='LIBERADA'&&n.status==='NAO_RECEBIDA_CPD'?'Pronta para enviar ao CPD':n.status==='LANCADA'&&n.lancamento_origem==='AUTOMATICO'?'Lançada automaticamente':n.status==='LANCADA'?'Lançada manualmente':rotuloStatus[n.status]||n.status)}</span></div>${n.conferente_nome?`<span class="rec-muted" style="font-size:11px">Conferente: ${e(n.conferente_nome)}</span>`:''}<button type="button" class="rec-btn secondary rec-board-open" data-nota="${Number(n.id)}">${modo==='cpd'&&n.conferencia_status==='LIBERADA'&&!n.enviado_cpd_em?'Visualizar nota':'Abrir nota'}</button></article>`;
     document.getElementById('recBody').innerHTML=`
       <section class="rec-card rec-board-filters" aria-label="Filtros das notas fiscais">
         <div class="rec-top"><div><h3>Quadro de notas fiscais</h3><p class="rec-muted">${total} nota(s) no período selecionado · cada coluna mostra até ${painel.limite} notas por página.</p></div></div>
