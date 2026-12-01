@@ -145,7 +145,9 @@ async function initDb() {
       ('rh', 'RH', 'Chamados, pedidos e futuras rotinas de Recursos Humanos.', 60, TRUE),
       ('consulta_produtos', 'Consulta de Produtos', 'Consulta mobile de preço, custo, margem e estoque pela API GZ.', 70, TRUE),
       ('cartazes', 'Cartazes', 'Criação rápida e edição de cartazes integrada à API GZ.', 80, TRUE),
-      ('recebimento_cpd', 'Recebimento e CPD', 'Notas fiscais, duplicatas, entrega ao CPD e caminhões.', 90, TRUE),
+      ('recebimento_cpd', 'Recebimento e CPD (legado)', 'Permissão histórica; substituída por módulos separados.', 90, FALSE),
+      ('recebimento', 'Recebimento', 'Chegada, conferência de mercadorias e caminhões em tablet.', 91, TRUE),
+      ('cpd', 'CPD', 'Controle documental e status das notas fiscais.', 92, TRUE),
       ('orcamentos', 'Orçamentos', 'Cotações comerciais, descontos autorizados e documentos.', 100, TRUE),
       ('pitstop', 'Pit Stop', 'Registro fotográfico dos abastecimentos, histórico e relatórios PDF.', 110, TRUE),
       ('pontos_extras', 'Pontos Extras', 'Mapa, fornecedores, contratos, pacotes e financeiro.', 120, TRUE),
@@ -159,7 +161,7 @@ async function initDb() {
       nome = EXCLUDED.nome,
       descricao = EXCLUDED.descricao,
       ordem = EXCLUDED.ordem,
-      ativo = TRUE
+      ativo = CASE WHEN EXCLUDED.codigo = 'recebimento_cpd' THEN FALSE ELSE TRUE END
   `);
 
   // Só aplica padrão a usuários que ainda não possuem nenhuma configuração de módulo.

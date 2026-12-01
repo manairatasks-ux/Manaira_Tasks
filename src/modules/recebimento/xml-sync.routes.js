@@ -222,11 +222,20 @@ const receberInventario=run(async(req,res)=>{
   return res.json({ok:true,lancadas:changed.rowCount,concluido_em:new Date().toISOString()});
  }catch(err){await c.query('ROLLBACK');throw err}finally{c.release()}
 });
-router.use(auth,requireModuleAccess('recebimento_cpd'));
+const moduloModel=require('../modulos/modulo.model');
+const acesso=async(req,codigo)=>String(req.user?.perfil||'').toLowerCase()==='administrador_principal'||await moduloModel.hasAccess(req.user.id,codigo);
+router.use(auth,async(req,res,next)=>{
+ try{
+  const rec=await acesso(req,'recebimento'),cpd=await acesso(req,'cpd');
+  if(!rec&&!cpd)return fail(res,'Sem acesso aos módulos CPD e Recebimento.',403);
+  req.setoresNota={rec,cpd};next();
+ }catch(err){next(err)}
+});
+const exigir=(codigo)=>(req,res,next)=>req.setoresNota?.[codigo]?next():fail(res,'Permissão do setor insuficiente.',403);
 // V74.30: monitor leve da recepção de XMLs. A Ponte V4.3 mantém o contrato
 // da V4.2: ambas as pastas enviam notas à mesma rota, com unicidade pela chave.
 // Esta consulta usa os XMLs já persistidos; não acessa a rede nem dispara sync.
-router.get('/xml-sync/resumo',run(async(req,res)=>{
+router.get('/xml-sync/resumo',exigir('cpd'),run(async(req,res)=>{
  const r=await query(`SELECT
   COUNT(*)::int AS total,
   COUNT(*) FILTER (WHERE xml_original IS NOT NULL)::int AS com_xml_integral,
@@ -242,7 +251,7 @@ router.get('/xml-sync/resumo',run(async(req,res)=>{
   janela_maxima_minutos:INVENTORY_MAX_GAP_MINUTES,modo:'duas_pastas_monitoradas',
   detalhe:'Somente inventários completos consecutivos confirmam ausência. Parciais são informativos e não alteram notas.'});
 }));
-router.get('/xml-sync/historico',run(async(req,res)=>{
+router.get('/xml-sync/historico',exigir('cpd'),run(async(req,res)=>{
  const limit=Math.min(100,Math.max(1,Number.parseInt(req.query.limite,10)||30));
  const result=await query(`SELECT 'COMPLETO' AS tipo,criado_em AS data,
   notas_principal,notas_adicional,lancadas_automaticamente,
@@ -336,7 +345,7 @@ router.get('/xml-pendentes/:chave/xml',run(async(req,res)=>{
  res.send(r.rows[0].xml_original);
 }));
 
-router.post('/xml-pendentes/receber',run(async(req,res)=>{
+router.post('/xml-pendentes/receber',exigir('rec'),run(async(req,res)=>{
  const chaves=req.body?.chaves,origem=req.body?.origem;
  if(!Array.isArray(chaves)||chaves.length<1||chaves.length>100||!['PAPEL','MENSAGEM'].includes(origem))return fail(res,'Selecione de 1 a 100 notas e informe a origem (PAPEL ou MENSAGEM).');
  if(chaves.some(c=>!/^\d{44}$/.test(String(c))))return fail(res,'Chave de NF-e inválida.');

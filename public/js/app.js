@@ -204,7 +204,8 @@ function configurarMenuPorPerfil() {
   const galpao = temAcessoModulo('galpao');
   const pedidosGalpao = temAcessoModulo('pedidos_galpao');
   const rh = temAcessoModulo('rh');
-  const recebimento = temAcessoModulo('recebimento_cpd');
+  const recebimento = temAcessoModulo('recebimento');
+  const cpd = temAcessoModulo('cpd');
   const orcamentos = temAcessoModulo('orcamentos');
   const pitstop = temAcessoModulo('pitstop');
   const manairaRotas = temAcessoModulo('manaira_rotas');
@@ -234,6 +235,7 @@ function configurarMenuPorPerfil() {
   $('cardPedidosGalpao')?.classList.toggle('hidden', !pedidosGalpao);
   $('cardRH')?.classList.toggle('hidden', !rh);
   $('cardRecebimento')?.classList.toggle('hidden', !recebimento);
+  $('cardCpd')?.classList.toggle('hidden', !cpd);
   $('cardOrcamentos')?.classList.toggle('hidden', !orcamentos);
   $('cardPitstop')?.classList.toggle('hidden', !pitstop);
   $('cardManairaRotas')?.classList.toggle('hidden', !manairaRotas);
@@ -319,6 +321,7 @@ function setModule(module) {
   $('pedidosGalpaoMenu')?.classList.toggle('hidden', module !== 'pedidos-galpao');
   $('rhMenu')?.classList.toggle('hidden', module !== 'rh');
   $('recebimentoMenu')?.classList.toggle('hidden', module !== 'recebimento');
+  $('cpdMenu')?.classList.toggle('hidden', module !== 'cpd');
   $('orcamentosMenu')?.classList.toggle('hidden', module !== 'orcamentos');
   $('pitstopMenu')?.classList.toggle('hidden', module !== 'pitstop');
   $('manairaRotasMenu')?.classList.toggle('hidden', module !== 'manaira-rotas');
@@ -331,7 +334,7 @@ function setModule(module) {
   $('produtosGzMenu')?.classList.toggle('hidden', module !== 'produtos-gz');
   $('cartazesMenu')?.classList.toggle('hidden', module !== 'cartazes');
   $('btnHome')?.classList.toggle('active', module === 'home');
-  const labels = { home: 'Central de módulos', atividades: 'Módulo Atividades', os: 'Módulo Ordem de Serviço', admin: 'Administração', almoxarifado: 'Módulo Almoxarifado', galpao: 'Módulo Galpão', 'pedidos-galpao': 'Pedidos ao Galpão', rh: 'Módulo Recursos Humanos', recebimento: 'Recebimento e CPD', orcamentos: 'Orçamentos', pitstop: 'Pit Stop', 'manaira-rotas': 'Manaíra Rotas', 'ecommerce-produtividade': 'Produtividade E-commerce', scanntech: 'Scanntech', 'transferencias-avaria':'Prevenção e Avaria', 'online-boletos':'Online', 'financeiro-boletos':'Financeiro', 'pontos-extras': 'Pontos Extras', 'produtos-gz': 'Consulta de Produtos', cartazes: 'Módulo Cartazes', 'manaira-ia': 'Manaíra IA' };
+  const labels = { home: 'Central de módulos', atividades: 'Módulo Atividades', os: 'Módulo Ordem de Serviço', admin: 'Administração', almoxarifado: 'Módulo Almoxarifado', galpao: 'Módulo Galpão', 'pedidos-galpao': 'Pedidos ao Galpão', rh: 'Módulo Recursos Humanos', recebimento: 'Módulo Recebimento', cpd: 'Módulo CPD', orcamentos: 'Orçamentos', pitstop: 'Pit Stop', 'manaira-rotas': 'Manaíra Rotas', 'ecommerce-produtividade': 'Produtividade E-commerce', scanntech: 'Scanntech', 'transferencias-avaria':'Prevenção e Avaria', 'online-boletos':'Online', 'financeiro-boletos':'Financeiro', 'pontos-extras': 'Pontos Extras', 'produtos-gz': 'Consulta de Produtos', cartazes: 'Módulo Cartazes', 'manaira-ia': 'Manaíra IA' };
   if ($('moduleLabel')) $('moduleLabel').textContent = labels[module] || 'Manaíra Board';
 }
 
@@ -348,7 +351,7 @@ function setView(view) {
   const isManairaIa = view === 'manaira-ia';
   const isPedidosGalpao = view === 'pedidos-galpao';
   const isRH = view === 'rh';
-  const isRecebimento = view === 'recebimento';
+  const isRecebimento = view === 'recebimento' || view === 'cpd';
   const isOrcamentos = view === 'orcamentos';
   const isPitstop = view === 'pitstop';
   const isManairaRotas = view === 'manaira-rotas';
@@ -6415,6 +6418,11 @@ $('cardPedidosGalpao').onclick = window.entrarPedidosGalpao;
 $('btnPedidosGalpao')?.addEventListener('click', window.entrarPedidosGalpao);
 $('cardRH').onclick = entrarRH;
 $('cardRecebimento').onclick = () => window.abrirRecebimento();
+$('cardCpd').onclick = () => window.abrirCpd();
+$('btnCpd')?.addEventListener('click', () => window.abrirCpd('notas'));
+$('btnCpdXml')?.addEventListener('click', () => window.abrirCpd('xml'));
+$('btnRecebimentoXml')?.addEventListener('click', () => window.abrirRecebimento('xml'));
+$('btnRecebimentoCaminhoes')?.addEventListener('click', () => window.abrirRecebimento('caminhoes'));
 $('btnRecebimento')?.addEventListener('click', () => window.abrirRecebimento());
 $('cardProdutosGz').onclick = entrarProdutosGz;
 $('cardCartazes').onclick = () => entrarCartazes('rapido');

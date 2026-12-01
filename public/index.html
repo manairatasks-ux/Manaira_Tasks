@@ -101,7 +101,8 @@
         <button class="nav-main" id="btnCartazesImpressao">🖨 Impressão A4</button>
       </div>
       <div id="orcamentosMenu" class="module-menu hidden"><div class="module-menu-title">ORÇAMENTOS</div><button class="nav-main" id="btnOrcamentos">▤ Novo orçamento e histórico</button></div>
-      <div id="recebimentoMenu" class="module-menu hidden"><div class="module-menu-title">RECEBIMENTO E CPD</div><button class="nav-main" id="btnRecebimento">▤ Notas e caminhões</button></div>
+      <div id="recebimentoMenu" class="module-menu hidden"><div class="module-menu-title" id="recMenuTitulo">RECEBIMENTO</div><button class="nav-main" id="btnRecebimento">▤ Conferências</button><button class="nav-main" id="btnRecebimentoXml">📥 Receber notas XML</button><button class="nav-main" id="btnRecebimentoCaminhoes">🚚 Caminhões</button></div>
+      <div id="cpdMenu" class="module-menu hidden"><div class="module-menu-title">CPD</div><button class="nav-main" id="btnCpd">▤ Controle de notas</button><button class="nav-main" id="btnCpdXml">📥 Notas disponíveis (XML)</button></div>
       <div id="pontosExtrasMenu" class="module-menu hidden">
         <div class="module-menu-title">PONTOS EXTRAS</div>
         <button class="nav-main" id="btnPontosExtrasMapa" data-pe-menu="mapa">⌖ Mapa da loja</button>
@@ -222,7 +223,8 @@
 <button class="module-card hidden" id="cardSolicitacoesMateriais" type="button">
             <span class="module-icon">▤</span><span class="module-card-copy"><strong>Solicitações</strong><small>Solicite materiais ao almoxarifado sem papel.</small></span><span class="module-arrow">→</span>
           </button>
-<button class="module-card" id="cardRecebimento" type="button"><span class="module-icon">📑</span><span class="module-card-copy"><strong>Recebimento e CPD</strong><small>Notas fiscais, entregas, pendências e controle de caminhões.</small></span><span class="module-arrow">→</span></button>
+<button class="module-card" id="cardRecebimento" type="button"><span class="module-icon">📦</span><span class="module-card-copy"><strong>Recebimento</strong><small>Chegada e conferência de mercadorias no tablet.</small></span><span class="module-arrow">→</span></button>
+<button class="module-card" id="cardCpd" type="button"><span class="module-icon">🖥️</span><span class="module-card-copy"><strong>CPD</strong><small>Notas fiscais, lançamentos, pendências e histórico.</small></span><span class="module-arrow">→</span></button>
 <button class="module-card" id="cardOrcamentos" type="button"><span class="module-icon">🧾</span><span class="module-card-copy"><strong>Orçamentos</strong><small>Produtos GZ, propostas comerciais, descontos e PDF.</small></span><span class="module-arrow">→</span></button>
 <button class="module-card" id="cardPontosExtras" type="button"><span class="module-icon">📍</span><span class="module-card-copy"><strong>Pontos Extras</strong><small>Mapa comercial, fornecedores, contratos e pagamentos.</small></span><span class="module-arrow">→</span></button>
 <button class="module-card" id="cardManairaRotas" type="button"><span class="module-icon">🛵</span><span class="module-card-copy"><strong>Manaíra Rotas</strong><small>Mapa de entregas, CEPs em lote, rotas e GPS.</small></span><span class="module-arrow">→</span></button>

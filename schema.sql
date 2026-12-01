@@ -734,3 +734,9 @@ CREATE TABLE IF NOT EXISTS pitstop_auditoria (
  usuario_id INTEGER NOT NULL REFERENCES usuarios(id), acao VARCHAR(40) NOT NULL,
  detalhes JSONB NOT NULL DEFAULT '{}'::jsonb, criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- V74.53: envio e aceite entre Recebimento e CPD (migração aditiva, sem fingir aceite de notas antigas).
+ALTER TABLE receb_notas ADD COLUMN IF NOT EXISTS enviado_cpd_em TIMESTAMPTZ;
+ALTER TABLE receb_notas ADD COLUMN IF NOT EXISTS enviado_cpd_por INTEGER REFERENCES usuarios(id);
+ALTER TABLE receb_notas ADD COLUMN IF NOT EXISTS devolucao_cpd_motivo TEXT;
+CREATE INDEX IF NOT EXISTS ix_receb_notas_enviado_cpd ON receb_notas(enviado_cpd_em) WHERE enviado_cpd_em IS NOT NULL;

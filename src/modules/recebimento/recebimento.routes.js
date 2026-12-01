@@ -1,5 +1,4 @@
 const router = require('express').Router();
-const bcrypt = require('bcryptjs');
 const multer = require('multer');
 const crypto = require('crypto');
 const { pool, query } = require('../../db');
@@ -7,7 +6,19 @@ const { auth } = require('../../middlewares/auth.middleware');
 const { requireModuleAccess } = require('../../middlewares/module-access.middleware');
 const cloudinary = require('cloudinary').v2;
 
-router.use(auth, requireModuleAccess('recebimento_cpd'));
+// Permissões separadas no servidor; leitura compartilhada, escrita por setor.
+const moduloModel = require('../modulos/modulo.model');
+const principal = req => String(req.user?.perfil || '').toLowerCase() === 'administrador_principal';
+const acesso = async (req,codigo) => principal(req) || await moduloModel.hasAccess(req.user.id,codigo);
+router.use(auth, async (req,res,next) => {
+ try {
+  const rec=await acesso(req,'recebimento'),cpd=await acesso(req,'cpd');
+  if(!rec&&!cpd) return res.status(403).json({error:'Sem acesso a CPD ou Recebimento.'});
+  req.setoresNota={rec,cpd}; next();
+ } catch(err){next(err)}
+});
+// Apenas leitura é compartilhada; ações específicas têm verificação no servidor.
+const exigirSetor = (setor) => (req,res,next) => req.setoresNota?.[setor] ? next() : res.status(403).json({error:`A operação exige acesso ao módulo ${setor.toUpperCase()}.`});
 const admin = req => ['administrador_principal','administrador'].includes(String(req.user?.perfil).toLowerCase());
 const bad = (res, message, status=400) => res.status(status).json({ error: message });
 const text = (v,n=200) => String(v??'').trim().slice(0,n);
@@ -19,11 +30,6 @@ function cloudConfig(){
 }
 function asyncRoute(fn){return (req,res,next)=>Promise.resolve(fn(req,res)).catch(next)}
 function validDate(x){return /^\d{4}-\d{2}-\d{2}$/.test(String(x||'')) && !Number.isNaN(Date.parse(x+'T12:00:00Z'))}
-async function authorizeCPD(client, req, pin){
-  const r = await client.query('SELECT usuario_id, pin_hash FROM receb_cpd_autorizados WHERE usuario_id=$1', [req.user.id]);
-  if(!r.rowCount) return false;
-  return bcrypt.compare(String(pin||''),r.rows[0].pin_hash);
-}
 // V74.42 — Conferência de mercadorias. Não movimenta estoque nem lança NF no GZ.
 const {parse:parseXmlConferencia}=require('./danfe.service');
 const lista=(v)=>Array.isArray(v)?v:v?[v]:[];
@@ -45,7 +51,7 @@ router.get('/notas/:id/conferencia',asyncRoute(async(req,res)=>{
  res.set('Cache-Control','private, no-store');
  res.json({conferencia,possui_xml:!!n.rows[0].xml_original,chave_xml:n.rows[0].chave_xml,nota_status:n.rows[0].status,administrador:admin(req),usuario_id:req.user.id});
 }));
-router.post('/notas/:id/conferencia/iniciar',asyncRoute(async(req,res)=>{
+router.post('/notas/:id/conferencia/iniciar',exigirSetor('rec'),asyncRoute(async(req,res)=>{
  const id=Number(req.params.id);if(!Number.isSafeInteger(id)||id<1)return bad(res,'Nota inválida.');
  const c=await pool.connect();
  try{
@@ -75,7 +81,7 @@ router.post('/notas/:id/conferencia/iniciar',asyncRoute(async(req,res)=>{
   await c.query('COMMIT');res.status(201).json({ok:true,itens:itens.length});
  }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
 }));
-router.put('/notas/:id/conferencia/itens/:itemId',asyncRoute(async(req,res)=>{
+router.put('/notas/:id/conferencia/itens/:itemId',exigirSetor('rec'),asyncRoute(async(req,res)=>{
  const id=Number(req.params.id),itemId=Number(req.params.itemId);
  if(!Number.isSafeInteger(id)||!Number.isSafeInteger(itemId))return bad(res,'Identificadores inválidos.');
  const body=req.body||{},lotes=body.lotes;
@@ -120,7 +126,7 @@ router.put('/notas/:id/conferencia/itens/:itemId',asyncRoute(async(req,res)=>{
   await c.query('COMMIT');res.json({ok:true});
  }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
 }));
-router.post('/notas/:id/conferencia/concluir',asyncRoute(async(req,res)=>{
+router.post('/notas/:id/conferencia/concluir',exigirSetor('rec'),asyncRoute(async(req,res)=>{
  const id=Number(req.params.id),c=await pool.connect();
  try{
   await c.query('BEGIN');
@@ -145,7 +151,7 @@ router.post('/notas/:id/conferencia/concluir',asyncRoute(async(req,res)=>{
   await c.query('COMMIT');res.json({ok:true,status,divergencias:problemas.length});
  }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
 }));
-router.post('/notas/:id/conferencia/aprovar',asyncRoute(async(req,res)=>{
+router.post('/notas/:id/conferencia/aprovar',exigirSetor('cpd'),asyncRoute(async(req,res)=>{
  if(!admin(req))return bad(res,'Somente administradores podem aprovar divergências nesta versão.',403);
  const id=Number(req.params.id),justificativa=text(req.body.justificativa,1000);
  if(justificativa.length<10)return bad(res,'Informe justificativa de pelo menos 10 caracteres.');
@@ -174,9 +180,10 @@ router.get('/notas/painel',asyncRoute(async(req,res)=>{
  const grupos={
   recebidas:"n.status='NAO_RECEBIDA_CPD' AND cf.status IS NULL",
   conferencia:"n.status='NAO_RECEBIDA_CPD' AND cf.status IN ('EM_ANDAMENTO','AGUARDANDO_SUPERVISOR')",
-  cpd:"(n.status='RECEBIDA_CPD' OR (n.status='NAO_RECEBIDA_CPD' AND cf.status='LIBERADA'))",
-  pendencias:"n.status IN ('PRODUTOS_CADASTRAR','DIVERGENCIA')",
-  lancadas:"n.status='LANCADA'"
+  cpd:"(n.status='RECEBIDA_CPD' OR (n.status='NAO_RECEBIDA_CPD' AND n.enviado_cpd_em IS NOT NULL AND cf.status='LIBERADA'))",
+  pendencias:"(n.status IN ('PRODUTOS_CADASTRAR','DIVERGENCIA') OR (n.status='NAO_RECEBIDA_CPD' AND cf.status='AGUARDANDO_SUPERVISOR'))",
+  lancadas:"n.status='LANCADA'",
+  fila:"n.status='NAO_RECEBIDA_CPD' AND n.enviado_cpd_em IS NULL AND (cf.status IS NULL OR cf.status IN ('EM_ANDAMENTO','LIBERADA'))"
  };
  const limite=8;
  // Datas em intervalo, sem converter a coluna: permite aproveitar índice recebido_em.
@@ -189,8 +196,9 @@ router.get('/notas/painel',asyncRoute(async(req,res)=>{
   COUNT(*) FILTER (WHERE ${grupos.recebidas})::int AS recebidas,
   COUNT(*) FILTER (WHERE ${grupos.conferencia})::int AS conferencia,
   COUNT(*) FILTER (WHERE ${grupos.cpd})::int AS cpd,
-  COUNT(*) FILTER (WHERE n.status IN ('PRODUTOS_CADASTRAR','DIVERGENCIA'))::int AS pendencias,
-  COUNT(*) FILTER (WHERE n.status='LANCADA')::int AS lancadas
+  COUNT(*) FILTER (WHERE ${grupos.pendencias})::int AS pendencias,
+  COUNT(*) FILTER (WHERE n.status='LANCADA')::int AS lancadas,
+  COUNT(*) FILTER (WHERE ${grupos.fila})::int AS fila
   FROM receb_notas n LEFT JOIN receb_conferencias cf ON cf.nota_id=n.id WHERE ${filtro}`,params);
  const counts=contagens.rows[0];
  const resultado={inicio,fim,limite,grupos:{}};
@@ -202,7 +210,7 @@ router.get('/notas/painel',asyncRoute(async(req,res)=>{
   const pagina=Math.min(solicitada,paginas);
   if(!quantidade){resultado.grupos[chave]={total:0,pagina:1,paginas:1,itens:[]};return;}
   const itens=await query(`SELECT n.id,n.codigo_fornecedor,n.fornecedor,n.numero,n.serie,n.valor,
-    n.origem,n.recebido_em,n.recebido_por,n.status,n.cpd_recebido_em,n.cpd_recebido_por,
+    n.origem,n.recebido_em,n.recebido_por,n.status,n.enviado_cpd_em,n.enviado_cpd_por,n.devolucao_cpd_motivo,n.cpd_recebido_em,n.cpd_recebido_por,
     n.pendencia,n.observacao,n.lancamento_origem,cf.status AS conferencia_status,cu.nome AS conferente_nome,u.nome AS recebido_por_nome,c.nome AS cpd_por_nome
     FROM receb_notas n
     JOIN usuarios u ON u.id=n.recebido_por
@@ -243,7 +251,7 @@ router.get('/notas',asyncRoute(async(req,res)=>{
  ${filtros.length?'WHERE '+filtros.join(' AND '):''} ORDER BY n.recebido_em DESC LIMIT 300`,params);
  res.json(r.rows);
 }));
-router.post('/notas',asyncRoute(async(req,res)=>{
+router.post('/notas',exigirSetor('rec'),asyncRoute(async(req,res)=>{
  const b=req.body||{};
  const codigo=text(b.codigo_fornecedor,40), fornecedor=text(b.fornecedor,160), numero=text(b.numero,40), serie=text(b.serie,15);
  const valor=num(b.valor);
@@ -264,32 +272,58 @@ router.post('/notas',asyncRoute(async(req,res)=>{
  }catch(e){await client.query('ROLLBACK');if(e.code==='23505')return bad(res,'Já existe uma nota com este fornecedor, número e série.',409);throw e}finally{client.release()}
 }));
 router.get('/cpd/perfil',asyncRoute(async(req,res)=>{
- const r=await query('SELECT EXISTS(SELECT 1 FROM receb_cpd_autorizados WHERE usuario_id=$1) AS autorizado',[req.user.id]);
- res.json({autorizado:r.rows[0].autorizado,administrador:admin(req)});
+ res.json({autorizado:!!req.setoresNota.cpd,administrador:admin(req),rec:!!req.setoresNota.rec});
 }));
-router.post('/cpd/configurar',asyncRoute(async(req,res)=>{
- if(!admin(req))return bad(res,'Somente administrador configura o responsável do CPD.',403);
- const id=Number(req.body.usuario_id), pin=String(req.body.pin||'');
- if(!Number.isInteger(id)||!/^\d{6,10}$/.test(pin))return bad(res,'Escolha o usuário e um PIN numérico de 6 a 10 dígitos.');
- const existe=await query('SELECT id FROM usuarios WHERE id=$1 AND ativo=TRUE',[id]);
- if(!existe.rowCount)return bad(res,'Usuário não encontrado ou inativo.');
- const hash=await bcrypt.hash(pin,12);
- await query('INSERT INTO receb_cpd_autorizados(usuario_id,pin_hash,configurado_por) VALUES($1,$2,$3) ON CONFLICT (usuario_id) DO UPDATE SET pin_hash=EXCLUDED.pin_hash, configurado_por=EXCLUDED.configurado_por, atualizado_em=now()',[id,hash,req.user.id]);
- res.json({ok:true});
+router.post('/cpd/configurar',exigirSetor('cpd'),asyncRoute(async(req,res)=>{
+ return res.status(410).json({error:'PIN desativado. Gerencie acessos em Administração → Módulos.'});
 }));
-router.get('/usuarios',asyncRoute(async(req,res)=>{
+router.get('/usuarios',exigirSetor('cpd'),asyncRoute(async(req,res)=>{
  if(!admin(req))return bad(res,'Acesso restrito.',403);
  const r=await query('SELECT id,nome,email FROM usuarios WHERE ativo=TRUE ORDER BY nome');res.json(r.rows);
 }));
-router.post('/notas/:id/acao',asyncRoute(async(req,res)=>{
- const id=Number(req.params.id),acao=text(req.body.acao,32),pin=req.body.pin;
+// V74.53 — handoff explícito entre setores. A conferência não confirma entrega ao CPD.
+router.post('/notas/:id/enviar-cpd',exigirSetor('rec'),asyncRoute(async(req,res)=>{
+ const id=Number(req.params.id);if(!Number.isSafeInteger(id)||id<1)return bad(res,'Nota inválida.');
+ const c=await pool.connect();
+ try{
+  await c.query('BEGIN');
+  const n=await c.query('SELECT id,status,enviado_cpd_em,cpd_recebido_em FROM receb_notas WHERE id=$1 FOR UPDATE',[id]);
+  if(!n.rowCount){await c.query('ROLLBACK');return bad(res,'Nota não encontrada.',404)}
+  if(n.rows[0].status!=='NAO_RECEBIDA_CPD'||n.rows[0].enviado_cpd_em||n.rows[0].cpd_recebido_em){await c.query('ROLLBACK');return bad(res,'Esta nota já foi enviada ou não está no Recebimento.',409)}
+  const cf=await c.query('SELECT status FROM receb_conferencias WHERE nota_id=$1',[id]);
+  if(!cf.rowCount||cf.rows[0].status!=='LIBERADA'){await c.query('ROLLBACK');return bad(res,'Conclua e libere a conferência antes de enviar ao CPD.',409)}
+  await c.query('UPDATE receb_notas SET enviado_cpd_em=now(),enviado_cpd_por=$2::integer,devolucao_cpd_motivo=NULL,atualizado_em=now() WHERE id=$1',[id,req.user.id]);
+  await c.query("INSERT INTO receb_eventos(nota_id,usuario_id,acao,detalhes) VALUES($1,$2,'ENVIADA_CPD','Conferência concluída; documentação encaminhada. Aguardando confirmação do CPD.')",[id,req.user.id]);
+  await c.query('COMMIT');res.json({ok:true,estado:'AGUARDANDO_CPD'});
+ }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
+}));
+router.post('/notas/:id/devolver-recebimento',exigirSetor('cpd'),asyncRoute(async(req,res)=>{
+ const id=Number(req.params.id),motivo=text(req.body?.motivo,1500);
+ if(!Number.isSafeInteger(id)||id<1)return bad(res,'Nota inválida.');
+ if(motivo.length<10)return bad(res,'Informe o motivo da devolução com pelo menos 10 caracteres.');
+ const c=await pool.connect();
+ try{
+  await c.query('BEGIN');
+  const n=await c.query('SELECT * FROM receb_notas WHERE id=$1 FOR UPDATE',[id]);
+  if(!n.rowCount){await c.query('ROLLBACK');return bad(res,'Nota não encontrada.',404)}
+  if(n.rows[0].status!=='NAO_RECEBIDA_CPD'||!n.rows[0].enviado_cpd_em||n.rows[0].cpd_recebido_em){await c.query('ROLLBACK');return bad(res,'A devolução só é permitida antes da confirmação do CPD.',409)}
+  // Reabre o mesmo registro de conferência preservando itens, lotes e auditoria.
+  const cf=await c.query('SELECT status FROM receb_conferencias WHERE nota_id=$1 FOR UPDATE',[id]);
+  if(!cf.rowCount||cf.rows[0].status!=='LIBERADA'){await c.query('ROLLBACK');return bad(res,'Conferência sem liberação válida.',409)}
+  await c.query("UPDATE receb_conferencias SET status='EM_ANDAMENTO',concluida_em=NULL,liberada_em=NULL,liberada_por=NULL,atualizada_em=now() WHERE nota_id=$1",[id]);
+  await c.query('UPDATE receb_notas SET enviado_cpd_em=NULL,enviado_cpd_por=NULL,devolucao_cpd_motivo=$2::text,atualizado_em=now() WHERE id=$1',[id,motivo]);
+  await c.query("INSERT INTO receb_eventos(nota_id,usuario_id,acao,detalhes) VALUES($1,$2,'DEVOLVIDA_RECEBIMENTO',$3)",[id,req.user.id,motivo]);
+  await c.query('COMMIT');res.json({ok:true,estado:'DEVOLVIDA_RECEBIMENTO'});
+ }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
+}));
+router.post('/notas/:id/acao',exigirSetor('cpd'),asyncRoute(async(req,res)=>{
+ const id=Number(req.params.id),acao=text(req.body.acao,32);
  if(!Number.isInteger(id)||!['RECEBER_CPD','PENDENCIA','LANCAR','DIVERGENCIA','RESOLVER'].includes(acao))return bad(res,'Ação inválida.');
  const c=await pool.connect();
  try{
   await c.query('BEGIN');
   const n=await c.query('SELECT * FROM receb_notas WHERE id=$1 FOR UPDATE',[id]);
   if(!n.rowCount){await c.query('ROLLBACK');return bad(res,'Nota não encontrada.',404)}
-  if(!(await authorizeCPD(c,req,pin))){await c.query('ROLLBACK');return bad(res,'Somente usuário autorizado do CPD com PIN correto pode executar a ação.',403)}
   const nota=n.rows[0],obs=text(req.body.observacao,1500);
   // V74.42: notas XML com conferência aberta não seguem ao CPD antes da liberação.
   if(['RECEBER_CPD','LANCAR'].includes(acao)){
@@ -299,12 +333,13 @@ router.post('/notas/:id/acao',asyncRoute(async(req,res)=>{
    }
   }
 
+  if(acao==='RECEBER_CPD' && (!nota.enviado_cpd_em || nota.status!=='NAO_RECEBIDA_CPD')){await c.query('ROLLBACK');return bad(res,'Aguarde o Recebimento enviar a nota antes de confirmar a entrega.',409);}
   if(acao==='RECEBER_CPD' && nota.cpd_recebido_em){await c.query('ROLLBACK');return bad(res,'CPD já confirmou o recebimento.');}
   if(acao!=='RECEBER_CPD' && !nota.cpd_recebido_em){await c.query('ROLLBACK');return bad(res,'Confirme primeiro o recebimento pelo CPD.');}
   if(nota.status==='LANCADA' && acao!=='RECEBER_CPD'){await c.query('ROLLBACK');return bad(res,'Nota já lançada.');}
   if(['PENDENCIA','DIVERGENCIA'].includes(acao) && obs.length<5){await c.query('ROLLBACK');return bad(res,'Informe a descrição da pendência.');}
   const status={RECEBER_CPD:'RECEBIDA_CPD',PENDENCIA:'PRODUTOS_CADASTRAR',LANCAR:'LANCADA',DIVERGENCIA:'DIVERGENCIA',RESOLVER:'RECEBIDA_CPD'}[acao];
-  await c.query(`UPDATE receb_notas SET status=$2, cpd_recebido_em=CASE WHEN $3='RECEBER_CPD' THEN now() ELSE cpd_recebido_em END,cpd_recebido_por=CASE WHEN $3='RECEBER_CPD' THEN $4 ELSE cpd_recebido_por END,lancado_em=CASE WHEN $3='LANCAR' THEN now() ELSE lancado_em END,lancamento_origem=CASE WHEN $3='LANCAR' THEN 'MANUAL' ELSE lancamento_origem END,lancado_por=CASE WHEN $3='LANCAR' THEN $4 ELSE lancado_por END,pendencia=CASE WHEN $3 IN ('PENDENCIA','DIVERGENCIA') THEN $5 WHEN $3='RESOLVER' THEN '' ELSE pendencia END,atualizado_em=now() WHERE id=$1`,[id,status,acao,req.user.id,obs]);
+  await c.query(`UPDATE receb_notas SET status=$2::varchar, cpd_recebido_em=CASE WHEN $3::text='RECEBER_CPD' THEN now() ELSE cpd_recebido_em END,cpd_recebido_por=CASE WHEN $3::text='RECEBER_CPD' THEN $4::integer ELSE cpd_recebido_por END,lancado_em=CASE WHEN $3::text='LANCAR' THEN now() ELSE lancado_em END,lancamento_origem=CASE WHEN $3::text='LANCAR' THEN 'MANUAL' ELSE lancamento_origem END,lancado_por=CASE WHEN $3::text='LANCAR' THEN $4::integer ELSE lancado_por END,pendencia=CASE WHEN $3::text IN ('PENDENCIA','DIVERGENCIA') THEN $5::text WHEN $3::text='RESOLVER' THEN '' ELSE pendencia END,atualizado_em=now() WHERE id=$1`,[id,status,acao,req.user.id,obs]);
   await c.query('INSERT INTO receb_eventos(nota_id,usuario_id,acao,detalhes) VALUES($1,$2,$3,$4)',[id,req.user.id,acao,obs]);
   await c.query('COMMIT');res.json({ok:true,status});
  }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
@@ -316,13 +351,13 @@ router.get('/caminhoes',asyncRoute(async(req,res)=>{
  const dia=validDate(req.query.dia)?req.query.dia:null;
  const r=await query(`SELECT c.*,u.nome AS registrado_por_nome FROM receb_caminhoes c JOIN usuarios u ON u.id=c.registrado_por WHERE c.dia=COALESCE($1::date,(now() AT TIME ZONE 'America/Fortaleza')::date) ORDER BY c.criado_em DESC`,[dia]);res.json(r.rows);
 }));
-router.post('/caminhoes',asyncRoute(async(req,res)=>{
+router.post('/caminhoes',exigirSetor('rec'),asyncRoute(async(req,res)=>{
  const cat=req.body.categoria,quant=Number(req.body.quantidade),dia=req.body.dia;
  if(!['MERCEARIA','HORTIFRUTI','FRIOS'].includes(cat)||!Number.isInteger(quant)||quant<1||quant>100||!validDate(dia))return bad(res,'Informe data, setor e quantidade de caminhões válida.');
  const r=await query('INSERT INTO receb_caminhoes(dia,categoria,quantidade,registrado_por,observacao) VALUES($1,$2,$3,$4,$5) RETURNING *',[dia,cat,quant,req.user.id,text(req.body.observacao,350)]);res.status(201).json(r.rows[0]);
 }));
 const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:8*1024*1024,files:1},fileFilter:(req,file,cb)=>cb(null,['image/jpeg','image/png','image/webp','application/pdf'].includes(file.mimetype))});
-router.post('/notas/:id/anexos',upload.single('arquivo'),asyncRoute(async(req,res)=>{
+router.post('/notas/:id/anexos',exigirSetor('rec'),upload.single('arquivo'),asyncRoute(async(req,res)=>{
  if(!req.file)return bad(res,'Envie uma imagem JPG, PNG, WebP ou PDF de até 8 MB.');
  const id=Number(req.params.id);if(!Number.isInteger(id))return bad(res,'Nota inválida.');
  const existe=await query('SELECT id FROM receb_notas WHERE id=$1',[id]);if(!existe.rowCount)return bad(res,'Nota não encontrada.',404);
