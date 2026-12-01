@@ -4,3 +4,4 @@ uploads/*
 !uploads/.gitkeep
 agente-ollama-windows
 scripts/
+tests/

@@ -729,6 +729,12 @@ CREATE TABLE IF NOT EXISTS pitstop_entradas (
 );
 CREATE INDEX IF NOT EXISTS idx_pitstop_entradas_sessao ON pitstop_entradas(sessao_id,id);
 CREATE INDEX IF NOT EXISTS idx_pitstop_entradas_data ON pitstop_entradas(criado_em DESC);
+-- V74.55: consultas do histórico e relatórios, índices aditivos.
+CREATE INDEX IF NOT EXISTS idx_pitstop_sessoes_data_id ON pitstop_sessoes(criado_em DESC,id DESC);
+CREATE INDEX IF NOT EXISTS idx_pitstop_sessoes_usuario_data ON pitstop_sessoes(usuario_id,criado_em DESC,id DESC);
+CREATE INDEX IF NOT EXISTS idx_pitstop_entradas_sessao_ativos ON pitstop_entradas(sessao_id) INCLUDE (quantidade) WHERE cancelado_em IS NULL;
+CREATE INDEX IF NOT EXISTS idx_pitstop_entradas_ativos_data ON pitstop_entradas(criado_em DESC) WHERE cancelado_em IS NULL;
+
 CREATE TABLE IF NOT EXISTS pitstop_auditoria (
  id BIGSERIAL PRIMARY KEY, entrada_id BIGINT NOT NULL REFERENCES pitstop_entradas(id),
  usuario_id INTEGER NOT NULL REFERENCES usuarios(id), acao VARCHAR(40) NOT NULL,

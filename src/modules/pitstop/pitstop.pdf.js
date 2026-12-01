@@ -55,6 +55,18 @@ async function photoCard(doc,item,fetchPhoto,title,meta){
  doc.y=y+height;
 }
 function footer(doc){const pages=doc.bufferedPageRange().count;for(let i=0;i<pages;i++){doc.switchToPage(i);doc.moveTo(LEFT,781).lineTo(RIGHT,781).strokeColor(C.line).lineWidth(.7).stroke();doc.font('Helvetica').fontSize(8).fillColor(C.muted).text('PIT STOP MANAÍRA  •  Relatório interno',LEFT,790,{width:350});doc.text(`Página ${i+1} de ${pages}`,RIGHT-115,790,{width:115,align:'right'});}}
+// Busca apenas 4 fotografias por vez, em paralelo, com memória limitada.
+// Mantém exatamente a mesma ordem e o mesmo PDF de antes.
+async function photoCardsInBatches(doc,rows,fetchPhoto,title,meta){
+ for(let start=0;start<rows.length;start+=4){
+  const batch=rows.slice(start,start+4);
+  const photos=await Promise.all(batch.map(it=>it.foto_public_id ? Promise.resolve().then(()=>fetchPhoto(it)).catch(()=>null) : Promise.resolve(null)));
+  for(let i=0;i<batch.length;i++){
+   const photo=photos[i];
+   await photoCard(doc,batch[i],async()=>{if(!photo)throw new Error('Foto indisponível');return photo;},title,meta);
+  }
+ }
+}
 async function sessionReport(res,s,rows,responsavel,fetchPhoto){
  const doc=startPdf(res,`PitStop_Abastecimento_${s.id}.pdf`);
  const title=`Abastecimento #${s.id}`;
@@ -62,7 +74,7 @@ async function sessionReport(res,s,rows,responsavel,fetchPhoto){
  const total=rows.reduce((a,r)=>a+Number(r.quantidade||0),0);
  summary(doc,[{label:'Lançamentos',value:rows.length},{label:'Unidades registradas',value:moneyQty(total)},{label:'Emitido em',value:new Date().toLocaleDateString('pt-BR',{timeZone:'America/Fortaleza'})}]);
  sectionTitle(doc,'COMPROVANTES DE ABASTECIMENTO');
- for(const item of rows)await photoCard(doc,item,fetchPhoto,title,`Abastecimento #${s.id}  •  Continuação`);
+ await photoCardsInBatches(doc,rows,fetchPhoto,title,`Abastecimento #${s.id}  •  Continuação`);
  footer(doc);doc.end();
 }
 async function periodReport(res,ini,fim,rows,fetchPhoto){
@@ -76,7 +88,7 @@ async function periodReport(res,ini,fim,rows,fetchPhoto){
  let idx=0;for(const [ean,p] of products)tableRow(doc,p.descricao,ean,p.q,idx++);
  if(doc.y>680)addPage(doc,title,meta);else doc.y+=18;
  sectionTitle(doc,'COMPROVANTES FOTOGRÁFICOS');
- for(const item of rows)await photoCard(doc,item,fetchPhoto,title,meta);
+ await photoCardsInBatches(doc,rows,fetchPhoto,title,meta);
  footer(doc);doc.end();
 }
 module.exports={sessionReport,periodReport};

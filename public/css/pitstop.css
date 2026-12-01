@@ -38,3 +38,6 @@
 
 #pitstopPanel .ps-modal label{display:block;font-size:14px;font-weight:700;color:#334155;margin:14px 0 7px}
 #pitstopPanel .ps-modal input,#pitstopPanel .ps-modal textarea{width:100%;border:1px solid #CBD5E1;border-radius:10px;padding:12px;font-size:16px;background:white;color:#172B43}
+
+/* V74.55: paginação compacta do histórico */
+.ps-pages{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;padding:14px 0}.ps-pages span{font-size:13px;font-weight:600}.ps-pages .ps-btn{width:auto;min-width:110px}
