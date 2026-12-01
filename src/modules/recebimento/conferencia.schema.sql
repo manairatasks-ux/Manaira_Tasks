@@ -47,3 +47,8 @@ CREATE TABLE IF NOT EXISTS receb_conferencia_alteracoes (
  criado_em TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS receb_conferencia_alteracoes_nota_idx ON receb_conferencia_alteracoes(nota_id,criado_em DESC);
+
+-- V74.47: composição opcional das embalagens na conferência.
+ALTER TABLE receb_conferencia_lotes ADD COLUMN IF NOT EXISTS caixas INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE receb_conferencia_lotes ADD COLUMN IF NOT EXISTS unidades_por_caixa NUMERIC(16,4) NOT NULL DEFAULT 0;
+ALTER TABLE receb_conferencia_lotes ADD COLUMN IF NOT EXISTS avulsas NUMERIC(16,4);

@@ -195,3 +195,46 @@ body.rec-modal-open{overflow:hidden}
  .rec-conf-bottom .conf-salvar{width:100%}
  .rec-conf-progress span:last-child{display:none}
 }
+
+
+/* V74.47 — conferência compacta para tablet */
+.rec-conferencia:has(.rec-compact-list){padding:10px;background:#f7f9fc}
+.rec-modal:has(.rec-compact-list){width:min(1200px,calc(100vw - 20px))}
+.rec-compact-tools{display:grid;grid-template-columns:2fr 1fr;gap:8px;margin:9px 0}
+.rec-compact-tools input,.rec-compact-tools select{width:100%;border:1px solid #cbd9e7;border-radius:8px;padding:10px;min-height:42px;background:#fff}
+.rec-compact-list{display:grid;gap:6px}
+.rec-compact-product{border:1px solid #d8e3ed;background:#fff;border-radius:9px;overflow:hidden}
+.rec-compact-product.is-active{border-color:#2775ad;box-shadow:0 0 0 1px #2775ad30}
+.rec-compact-open{font:inherit;color:#1b3953;width:100%;border:0;background:transparent;text-align:left;display:grid;grid-template-columns:30px minmax(180px,1fr) minmax(115px,auto) minmax(115px,auto) 88px 20px;align-items:center;gap:9px;padding:11px;cursor:pointer;min-height:62px}
+.rec-compact-open:hover,.rec-compact-open:focus-visible{background:#edf5fc}
+.rec-compact-number{font-weight:800;color:#477795}
+.rec-compact-description{min-width:0;display:grid;gap:3px}
+.rec-compact-description strong{font-size:13px;line-height:1.3}
+.rec-compact-description small{font-size:10px;color:#60778a;overflow-wrap:anywhere}
+.rec-compact-qtd{font-size:11px;color:#60778a;display:grid;gap:3px}
+.rec-compact-qtd b{font-size:13px;color:#153f60}
+.rec-compact-chevron{font-size:21px;font-weight:700;color:#2775ad;text-align:center}
+.rec-compact-editor{border-top:1px solid #d8e3ed;background:#f8fbfd;padding:10px 12px}
+.rec-compact-comparison{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:9px}
+.rec-compact-comparison>div{display:flex;justify-content:space-between;align-items:center;gap:8px;border:1px solid #e0eaf2;border-radius:7px;padding:8px;background:#fff}
+.rec-compact-comparison span{font-size:11px;color:#60778a}
+.rec-compact-comparison strong{font-size:15px;color:#163f5c}
+.rec-compact-diff{color:#b35c11!important}
+.rec-compact-lote{padding:8px;margin-bottom:6px;border:1px solid #d7e4ee;border-radius:8px;background:white}
+.rec-compact-lote-top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 34px;gap:8px;align-items:end;margin-bottom:7px}
+.rec-compact-lote-calc{display:grid;grid-template-columns:minmax(60px,.65fr) 12px minmax(70px,.8fr) 12px minmax(90px,1fr) minmax(85px,.65fr);gap:7px;align-items:end}
+.rec-compact-lote label,.rec-compact-issue label{display:grid;gap:3px;font-size:10px;font-weight:700;color:#567084}
+.rec-compact-lote input,.rec-compact-issue input,.rec-compact-issue select{min-height:38px;width:100%;box-sizing:border-box;border:1px solid #cbd8e3;border-radius:7px;padding:6px 8px;font-size:14px!important;background:white}
+.rec-compact-times,.rec-compact-plus{padding-bottom:8px;text-align:center;color:#64839b}
+.rec-compact-result{padding-bottom:9px;font-size:12px;color:#41647e;white-space:nowrap}
+.rec-compact-lote-top .conf-remover-lote{min-height:38px;padding:3px}
+.rec-compact-issue{margin:10px 0;display:flex;gap:12px;align-items:end;flex-wrap:wrap}
+.rec-compact-issue>label{min-width:195px;flex:1}
+.rec-compact-issue-detail{flex:2;min-width:190px}
+.rec-compact-issue-detail[hidden]{display:none}
+.rec-compact-footer{display:flex;gap:10px;align-items:center;justify-content:flex-end;flex-wrap:wrap;margin-top:9px}
+.rec-compact-footer .rec-conf-check{margin-right:auto;display:flex;align-items:center;gap:7px;font-size:12px}
+.rec-compact-footer .rec-conf-check input{width:18px;height:18px}
+.rec-compact-footer .rec-btn{min-height:43px}
+@media(max-width:900px){.rec-compact-open{grid-template-columns:23px minmax(150px,1fr) minmax(95px,auto) minmax(95px,auto) 75px 15px;gap:5px;padding:9px}.rec-compact-qtd b{font-size:12px}}
+@media(max-width:650px){.rec-compact-tools{grid-template-columns:1fr}.rec-compact-open{grid-template-columns:20px minmax(0,1fr) auto 14px;gap:6px}.rec-compact-qtd{display:none}.rec-compact-comparison{grid-template-columns:1fr 1fr}.rec-compact-comparison>div:last-child{grid-column:1/-1}.rec-compact-lote-calc{grid-template-columns:minmax(0,1fr) 12px minmax(0,1fr);row-gap:8px}.rec-compact-plus{display:none}.rec-compact-lote-calc label:nth-of-type(3){grid-column:1/3}.rec-compact-result{grid-column:3}.rec-compact-lote-top{grid-template-columns:1fr 1fr 32px}.rec-compact-description strong{font-size:12px}}

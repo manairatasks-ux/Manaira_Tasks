@@ -33,7 +33,7 @@ async function dadosConferencia(c,id){
   FROM receb_conferencias cf JOIN usuarios u ON u.id=cf.responsavel_id
   LEFT JOIN usuarios a ON a.id=cf.liberada_por WHERE cf.nota_id=$1`,[id]);
  if(!r.rowCount)return null;
- const itens=await c.query(`SELECT i.*,COALESCE((SELECT json_agg(json_build_object('id',l.id,'lote',l.lote,'validade',to_char(l.validade,'YYYY-MM-DD'),'quantidade',l.quantidade) ORDER BY l.id) FROM receb_conferencia_lotes l WHERE l.item_id=i.id),'[]'::json) AS lotes
+ const itens=await c.query(`SELECT i.*,COALESCE((SELECT json_agg(json_build_object('id',l.id,'lote',l.lote,'validade',to_char(l.validade,'YYYY-MM-DD'),'quantidade',l.quantidade,'caixas',l.caixas,'unidades_por_caixa',l.unidades_por_caixa,'avulsas',l.avulsas) ORDER BY l.id) FROM receb_conferencia_lotes l WHERE l.item_id=i.id),'[]'::json) AS lotes
   FROM receb_conferencia_itens i WHERE i.nota_id=$1 ORDER BY i.numero_item`,[id]);
  return {...r.rows[0],itens:itens.rows};
 }
@@ -61,12 +61,16 @@ router.post('/notas/:id/conferencia/iniciar',asyncRoute(async(req,res)=>{
   const itens=lista(inf.det);
   if(!itens.length||itens.length>1000){await c.query('ROLLBACK');return bad(res,'XML sem itens de produtos válidos ou acima do limite de 1.000 itens.',422)}
   await c.query('INSERT INTO receb_conferencias(nota_id,responsavel_id) VALUES($1,$2)',[id,req.user.id]);
+  const linhas=[];
   for(let i=0;i<itens.length;i++){
    const prod=itens[i]?.prod||{};const qtd=Number(prod.qCom);
    if(!Number.isFinite(qtd)||qtd<0||!String(prod.xProd||'').trim())throw new Error('Item inválido no XML na posição '+(i+1));
-   await c.query(`INSERT INTO receb_conferencia_itens(nota_id,numero_item,codigo,ean,descricao,unidade,quantidade_nf)
-    VALUES($1,$2,$3,$4,$5,$6,$7)`,[id,Number(itens[i]['@_nItem'])||i+1,text(prod.cProd,70),text(prod.cEAN,32),text(prod.xProd,300),text(prod.uCom,12)||'UN',qtd]);
+   linhas.push({numero_item:Number(itens[i]['@_nItem'])||i+1,codigo:text(prod.cProd,70),ean:text(prod.cEAN,32),descricao:text(prod.xProd,300),unidade:text(prod.uCom,12)||'UN',quantidade_nf:qtd});
   }
+  // Um único INSERT substitui centenas de consultas sequenciais na abertura.
+  await c.query(`INSERT INTO receb_conferencia_itens(nota_id,numero_item,codigo,ean,descricao,unidade,quantidade_nf)
+    SELECT $1,x.numero_item,x.codigo,x.ean,x.descricao,x.unidade,x.quantidade_nf
+    FROM jsonb_to_recordset($2::jsonb) AS x(numero_item integer,codigo text,ean text,descricao text,unidade text,quantidade_nf numeric)`,[id,JSON.stringify(linhas)]);
   await c.query(`INSERT INTO receb_eventos(nota_id,usuario_id,acao,detalhes) VALUES($1,$2,'CONFERENCIA_INICIO',$3)`,[id,req.user.id,`Iniciada conferência com ${itens.length} item(ns) do XML`]);
   await c.query('COMMIT');res.status(201).json({ok:true,itens:itens.length});
  }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
@@ -81,6 +85,10 @@ router.put('/notas/:id/conferencia/itens/:itemId',asyncRoute(async(req,res)=>{
  let total=0;
  for(const l of lotes){
   if(!l||!numeroPositivo(l.quantidade)||!validDate(l.validade)||!/^\d{4}-\d{2}-\d{2}$/.test(String(l.validade))||new Date(l.validade+'T00:00:00Z').toISOString().slice(0,10)!==l.validade)return bad(res,'Cada lote exige quantidade positiva e validade válida.');
+  if(l.caixas!==undefined||l.unidades_por_caixa!==undefined||l.avulsas!==undefined){
+   const caixas=Number(l.caixas||0),porCaixa=Number(l.unidades_por_caixa||0),avulsas=Number(l.avulsas||0);
+   if(!Number.isSafeInteger(caixas)||caixas<0||![porCaixa,avulsas].every(n=>Number.isFinite(n)&&n>=0)||(caixas>0&&porCaixa<=0)||Math.abs(Number(l.quantidade)-(caixas*porCaixa+avulsas))>0.00011)return bad(res,'Composição de caixas inválida.');
+  }
   total+=Number(l.quantidade);
  }
  if(!Number.isFinite(total)||total>100000000)return bad(res,'Quantidade conferida inválida.');
@@ -99,9 +107,9 @@ router.put('/notas/:id/conferencia/itens/:itemId',asyncRoute(async(req,res)=>{
   if(body.conferido&&body.ocorrencia!=='NENHUMA'&&text(body.observacao,1000).length<5){await c.query('ROLLBACK');return bad(res,'Descreva a ocorrência (mínimo de 5 caracteres).');}
   if(body.conferido&&total>esperado+0.0001&&body.ocorrencia==='FALTA'){await c.query('ROLLBACK');return bad(res,'Quantidade acima da nota não pode ser classificada como falta.');}
   if(body.conferido&&total<esperado-0.0001&&body.ocorrencia==='EXCESSO'){await c.query('ROLLBACK');return bad(res,'Quantidade abaixo da nota não pode ser classificada como excesso.');}
-  const anteriores=await c.query(`SELECT lote,to_char(validade,'YYYY-MM-DD') AS validade,quantidade FROM receb_conferencia_lotes WHERE item_id=$1 ORDER BY id`,[itemId]);
+  const anteriores=await c.query(`SELECT lote,to_char(validade,'YYYY-MM-DD') AS validade,quantidade,caixas,unidades_por_caixa,avulsas FROM receb_conferencia_lotes WHERE item_id=$1 ORDER BY id`,[itemId]);
   await c.query('DELETE FROM receb_conferencia_lotes WHERE item_id=$1',[itemId]);
-  for(const l of lotes)await c.query('INSERT INTO receb_conferencia_lotes(item_id,lote,validade,quantidade) VALUES($1,$2,$3,$4)',[itemId,text(l.lote,90),l.validade,Number(l.quantidade)]);
+  for(const l of lotes)await c.query('INSERT INTO receb_conferencia_lotes(item_id,lote,validade,quantidade,caixas,unidades_por_caixa,avulsas) VALUES($1,$2,$3,$4,$5,$6,$7)',[itemId,text(l.lote,90),l.validade,Number(l.quantidade),Number(l.caixas||0),Number(l.unidades_por_caixa||0),l.avulsas===undefined?Number(l.quantidade):Number(l.avulsas)]);
   await c.query('UPDATE receb_conferencia_itens SET conferido=$2,ocorrencia=$3,observacao=$4,atualizado_por=$5,atualizado_em=now() WHERE id=$1',[itemId,body.conferido,body.ocorrencia,text(body.observacao,1000),req.user.id]);
   await c.query('INSERT INTO receb_conferencia_alteracoes(nota_id,item_id,usuario_id,anterior,atual) VALUES($1,$2,$3,$4::jsonb,$5::jsonb)',[
     id,itemId,req.user.id,
@@ -124,7 +132,15 @@ router.post('/notas/:id/conferencia/concluir',asyncRoute(async(req,res)=>{
   if(!itens.rowCount||itens.rows.some(i=>!i.conferido)){await c.query('ROLLBACK');return bad(res,'Todos os itens devem ser conferidos e salvos antes da conclusão.');}
   const problemas=itens.rows.filter(i=>i.ocorrencia!=='NENHUMA'||Math.abs(Number(i.recebido)-Number(i.quantidade_nf))>0.0001);
   const status=problemas.length?'AGUARDANDO_SUPERVISOR':'LIBERADA';
-  await c.query(`UPDATE receb_conferencias SET status=$2,concluida_em=now(),liberada_em=CASE WHEN $2='LIBERADA' THEN now() ELSE NULL END,liberada_por=CASE WHEN $2='LIBERADA' THEN $3 ELSE NULL END,atualizada_em=now() WHERE nota_id=$1`,[id,status,req.user.id]);
+  // Conversões explícitas: status é VARCHAR(30), liberada_por é INTEGER.
+  // Os casts no CASE evitam erros 42P08 e 42804 do PostgreSQL.
+  await c.query(`UPDATE receb_conferencias
+    SET status=$2::varchar(30),
+        concluida_em=now(),
+        liberada_em=CASE WHEN $2::varchar(30)='LIBERADA' THEN now() ELSE NULL::timestamptz END,
+        liberada_por=CASE WHEN $2::varchar(30)='LIBERADA' THEN $3::integer ELSE NULL::integer END,
+        atualizada_em=now()
+    WHERE nota_id=$1::bigint`,[id,status,req.user.id]);
   await c.query(`INSERT INTO receb_eventos(nota_id,usuario_id,acao,detalhes) VALUES($1,$2,$3,$4)`,[id,req.user.id,problemas.length?'CONFERENCIA_DIVERGENCIA':'CONFERENCIA_LIBERADA',problemas.length?`${problemas.length} item(ns) com divergência; aguardando supervisor`:'Itens conferidos sem divergência; liberada para fluxo do CPD (não é lançamento no GZ)']);
   await c.query('COMMIT');res.json({ok:true,status,divergencias:problemas.length});
  }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
@@ -138,7 +154,7 @@ router.post('/notas/:id/conferencia/aprovar',asyncRoute(async(req,res)=>{
   await c.query('BEGIN');
   const cf=await c.query('SELECT * FROM receb_conferencias WHERE nota_id=$1 FOR UPDATE',[id]);
   if(!cf.rowCount||cf.rows[0].status!=='AGUARDANDO_SUPERVISOR'){await c.query('ROLLBACK');return bad(res,'Não existe conferência aguardando aprovação.');}
-  await c.query(`UPDATE receb_conferencias SET status='LIBERADA',liberada_por=$2,liberada_em=now(),observacao=$3,atualizada_em=now() WHERE nota_id=$1`,[id,req.user.id,justificativa]);
+  await c.query(`UPDATE receb_conferencias SET status='LIBERADA',liberada_por=$2::integer,liberada_em=now(),observacao=$3::text,atualizada_em=now() WHERE nota_id=$1::bigint`,[id,req.user.id,justificativa]);
   await c.query(`INSERT INTO receb_eventos(nota_id,usuario_id,acao,detalhes) VALUES($1,$2,'CONFERENCIA_APROVADA',$3)`,[id,req.user.id,justificativa]);
   await c.query('COMMIT');res.json({ok:true,status:'LIBERADA'});
  }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
