@@ -481,7 +481,7 @@ async function init() {
     state.usuarios = await carregarUsuarios();
     if (location.hash.startsWith('#almoxarifado') && temAcessoModulo('almoxarifado')) {
       const sub = location.hash.split('/')[1] || 'dashboard';
-      await abrirAlmoxarifado(['dashboard','estoque','entrada','saida','historico','ajustes'].includes(sub) ? sub : 'dashboard');
+      await abrirAlmoxarifado(['dashboard','estoque','entrada','saida','historico','ajustes','uso-interno'].includes(sub) ? sub : 'dashboard');
     } else abrirHome();
   } catch {
     localStorage.removeItem('mb_token');
@@ -1747,12 +1747,14 @@ async function abrirAlmoxarifado(view = 'dashboard') {
     entrada: ['Registrar entrada', 'Adicione ao estoque o material que chegou ao almoxarifado.'],
     saida: ['Registrar saída', 'Registre o material entregue e mantenha o saldo atualizado.'],
     historico: ['Histórico', 'Veja tudo que entrou e saiu do almoxarifado.'],
-    ajustes: ['Ajuste de estoque', 'Corrija divergências de inventário com auditoria.']
+    ajustes: ['Ajuste de estoque', 'Corrija divergências de inventário com auditoria.'],
+    'uso-interno': ['Uso Interno', 'Registre retiradas de produtos e consolide a baixa mensal no GZ.']
   };
   const [titulo, descricao] = titulos[view] || titulos.dashboard;
   $('setorTitulo').textContent = titulo;
   $('setorDescricao').textContent = descricao;
   history.replaceState(null, '', view === 'dashboard' ? '#almoxarifado' : `#almoxarifado/${view}`);
+  if (view === 'uso-interno') return window.renderUsoInterno($('almoxPanel'), api);
   if (view === 'dashboard') return renderAlmoxDashboard();
   if (view === 'estoque') return renderAlmoxEstoque();
   if (view === 'entrada') return renderAlmoxMovimento('ENTRADA');
@@ -6430,6 +6432,7 @@ $('btnCartazesRapido')?.addEventListener('click', () => entrarCartazes('rapido')
 $('btnCartazesFila')?.addEventListener('click', () => entrarCartazes('fila'));
 $('btnCartazesImpressao')?.addEventListener('click', () => entrarCartazes('impressao'));
 $('btnAlmoxDashboard')?.addEventListener('click', () => abrirAlmoxarifado('dashboard'));
+$('btnAlmoxUsoInterno')?.addEventListener('click', () => abrirAlmoxarifado('uso-interno'));
 $('btnDashboard').onclick = abrirDashboard;
 $('btnOS').onclick = abrirOS;
 $('btnMinhas').onclick = abrirMinhas;

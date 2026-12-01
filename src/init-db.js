@@ -80,6 +80,9 @@ async function initDb() {
 
 
 
+  // V74.50: Uso Interno independente do estoque do Almoxarifado.
+  await query(fs.readFileSync(path.join(__dirname, 'modules', 'uso-interno', 'schema.sql'), 'utf8'));
+
   // V74.44: solicitações digitais integradas ao estoque do Almoxarifado.
   await query(fs.readFileSync(path.join(__dirname, 'modules', 'solicitacoes-materiais', 'schema.sql'), 'utf8'));
 

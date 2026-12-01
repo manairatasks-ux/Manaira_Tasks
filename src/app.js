@@ -45,6 +45,7 @@ app.use('/api',authRoutes);
 app.use('/api',moduloRoutes);
 app.use('/api/usuarios',usuarioRoutes);
 app.use('/api/almoxarifado',almoxarifadoRoutes);
+app.use('/api/almoxarifado/uso-interno',require('./modules/uso-interno/routes')); 
 app.use('/api/solicitacoes-materiais',solicitacoesMateriaisRoutes);
 app.use('/api/galpao',galpaoRoutes);
 app.use('/api/manaira-ia',require('./modules/manaira-ia/routes'));
