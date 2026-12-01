@@ -311,6 +311,9 @@ function escapeHtml(text) {
 }
 
 function setModule(module) {
+  // Módulos que não alteravam a URL também precisam ter retorno pelo Android.
+  const implicitRoutes = new Set(['pontos-extras','manaira-rotas','ecommerce-produtividade','transferencias-avaria','online-boletos','financeiro-boletos','scanntech']);
+  if (implicitRoutes.has(module) && typeof window.boardNavigate === 'function') window.boardNavigate('#' + module);
   state.module = module;
   $('activityMenu')?.classList.toggle('hidden', module !== 'atividades');
   $('osMenu')?.classList.toggle('hidden', module !== 'os');
@@ -432,40 +435,79 @@ function setView(view) {
   document.querySelector('.topbar')?.classList.toggle('hidden', isHome);
 }
 
+// V74.54: o Android deve voltar do módulo para a Central de módulos.
+// Entrar num módulo cria uma entrada no histórico; trocar abas apenas substitui a URL.
+function boardNavigate(hash) {
+  if (location.hash === hash) return;
+  const old = location.hash || '#inicio';
+  const grouping = h => h.replace(/^#/, '').split(/[\/-]/)[0];
+  if (hash !== '#inicio' && (old === '#inicio' || grouping(old) !== grouping(hash))) {
+    // Se o Board foi aberto diretamente pelo link do módulo, garante um retorno para #inicio.
+    if (!location.hash) history.replaceState({mbHome:true}, '', '#inicio');
+    history.pushState({mbRoute:true}, '', hash);
+  } else {
+    history.replaceState({mbRoute:true}, '', hash);
+  }
+}
+window.boardNavigate = boardNavigate;
+let boardRestoring = false;
+window.addEventListener('popstate', () => {
+  if (!state.token || boardRestoring) return;
+  boardRestoring = true;
+  try {
+    const hash = location.hash || '#inicio';
+    if (hash === '#inicio') abrirHome();
+    else if (hash.startsWith('#almoxarifado') && temAcessoModulo('almoxarifado')) {
+      const sub = hash.split('/')[1] || 'dashboard';
+      entrarAlmoxarifado();
+      abrirAlmoxarifado(sub);
+    } else if (hash === '#pitstop') window.abrirPitstop?.();
+    else if (hash === '#recebimento') window.abrirRecebimento?.();
+    else if (hash === '#cpd') window.abrirCpd?.();
+    else if (hash === '#atividades') entrarAtividades();
+    else if (hash === '#ordens-servico') entrarOS();
+    else if (hash === '#administracao') entrarAdmin();
+    else if (hash === '#galpao') entrarGalpao();
+    else if (hash === '#rh') entrarRH();
+    else if (hash === '#cartazes') entrarCartazes?.('rapido');
+    else abrirHome();
+  } finally { boardRestoring = false; }
+});
+
 function abrirHome() {
   state.setorAtual = null;
   setModule('home');
   setView('home');
   renderSetores();
   if ($('homeUserName')) $('homeUserName').textContent = (state.usuario?.nome || 'usuário').split(' ')[0];
-  history.replaceState(null, '', '#inicio');
+  boardNavigate('#inicio');
 }
 
 function entrarAtividades() {
   if (!exigirModulo('atividades', 'Atividades')) return;
   setModule('atividades');
-  history.replaceState(null, '', '#atividades');
+  boardNavigate('#atividades');
   return abrirDashboard(true);
 }
 
 function entrarOS() {
   if (!exigirModulo('os', 'Ordem de Serviço')) return;
   setModule('os');
-  history.replaceState(null, '', '#ordens-servico');
+  boardNavigate('#ordens-servico');
   return abrirOS();
 }
 
 function entrarAdmin() {
   if (!exigirModulo('administracao', 'Administração')) return;
   setModule('admin');
-  history.replaceState(null, '', '#administracao');
+  boardNavigate('#administracao');
   return abrirConfig();
 }
 
 function entrarAlmoxarifado() {
   if (!exigirModulo('almoxarifado', 'Almoxarifado')) return;
   setModule('almoxarifado');
-  history.replaceState(null, '', '#almoxarifado');
+  boardNavigate('#almoxarifado');
   return abrirAlmoxarifado('dashboard');
 }
 
@@ -1756,7 +1798,7 @@ async function abrirAlmoxarifado(view = 'dashboard') {
   const [titulo, descricao] = titulos[view] || titulos.dashboard;
   $('setorTitulo').textContent = titulo;
   $('setorDescricao').textContent = descricao;
-  history.replaceState(null, '', view === 'dashboard' ? '#almoxarifado' : `#almoxarifado/${view}`);
+  boardNavigate(view === 'dashboard' ? '#almoxarifado' : `#almoxarifado/${view}`);
   if (view === 'uso-interno') return window.renderUsoInterno($('almoxPanel'), api);
   if (view === 'dashboard') return renderAlmoxDashboard();
   if (view === 'estoque') return renderAlmoxEstoque();
@@ -2088,7 +2130,7 @@ window.abrirAlmoxarifado = abrirAlmoxarifado;
 function entrarGalpao() {
   if (!exigirModulo('galpao', 'Galpão')) return;
   setModule('galpao');
-  history.replaceState(null, '', '#galpao');
+  boardNavigate('#galpao');
   return abrirGalpao('dashboard');
 }
 
@@ -2142,7 +2184,7 @@ async function abrirGalpao(view = 'dashboard') {
   };
   const [titulo, descricao] = metas[view] || metas.dashboard;
   $('setorTitulo').textContent = titulo; $('setorDescricao').textContent = descricao;
-  history.replaceState(null, '', view === 'dashboard' ? '#galpao' : `#galpao/${view}`);
+  boardNavigate(view === 'dashboard' ? '#galpao' : `#galpao/${view}`);
   if (view === 'dashboard') return renderGalpaoDashboard();
   if (view === 'produtos') return renderGalpaoProdutos();
   if (view === 'estoque') return renderGalpaoEstoque();
@@ -3827,7 +3869,7 @@ function entrarProdutosGz() {
   atualizarMenuProdutosGz('consulta');
   $('setorTitulo').textContent = 'Consulta de Produtos';
   $('setorDescricao').textContent = 'Consulte preço, custo, margem e estoque diretamente da GZ.';
-  history.replaceState(null, '', '#consulta-produtos');
+  boardNavigate('#consulta-produtos');
   renderProdutosGz();
 }
 
@@ -3838,7 +3880,7 @@ function entrarProdutosGzLote() {
   atualizarMenuProdutosGz('lote');
   $('setorTitulo').textContent = 'Consulta em Lote';
   $('setorDescricao').textContent = 'Cole produtos da Scanntech, Excel ou qualquer lista de códigos e consulte tudo de uma vez.';
-  history.replaceState(null, '', '#consulta-produtos-lote');
+  boardNavigate('#consulta-produtos-lote');
   renderProdutosGzLote();
 }
 
@@ -4905,7 +4947,7 @@ function rhStatusBadge(status) {
 function entrarRH() {
   if (!exigirModulo('rh', 'Recursos Humanos')) return;
   setModule('rh');
-  history.replaceState(null, '', '#rh');
+  boardNavigate('#rh');
   return abrirRH('dashboard');
 }
 
@@ -4924,7 +4966,7 @@ async function abrirRH(view = 'dashboard') {
   const [titulo, descricao] = metas[view] || metas.dashboard;
   $('setorTitulo').textContent = titulo;
   $('setorDescricao').textContent = descricao;
-  history.replaceState(null, '', view === 'dashboard' ? '#rh' : `#rh/${view}`);
+  boardNavigate(view === 'dashboard' ? '#rh' : `#rh/${view}`);
 
   if (view === 'solicitacoes') return renderRhSolicitacoes();
   if (view === 'tipos') return renderRhTipos();
@@ -5880,7 +5922,7 @@ function entrarCartazes(view = 'rapido') {
   setView('cartazes');
   $('setorTitulo').textContent = 'Cartazes';
   $('setorDescricao').textContent = 'Crie plaquinhas com os preços da GZ, ajuste o layout e monte a impressão A4.';
-  history.replaceState(null, '', '#cartazes');
+  boardNavigate('#cartazes');
   renderCartazes();
 }
 

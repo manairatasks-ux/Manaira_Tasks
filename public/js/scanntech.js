@@ -167,7 +167,7 @@ function reports(){const t=today();panel().innerHTML=title('Relatórios de placa
 
 function bind(){panel().querySelectorAll('[data-st-action]').forEach(x=>x.onclick=()=>{const a=x.dataset.stAction;if(a.startsWith('detalhe:'))detail(Number(a.split(':')[1]));else if(a.startsWith('acao:')){const p=a.split(':');action(Number(p[1]),p[2])}else navigate(a)})}
 function render(){activateNav();if(tab==='dashboard')dashboard();if(tab==='nova')form();if(tab==='campanhas')list();if(tab==='relatorios')reports()}
-async function navigate(next){tab=next;history.replaceState(null,'','#scanntech-'+tab);if(next==='nova'){render();return}panel().innerHTML='<section class="st-card">Carregando...</section>';try{await refresh()}catch(e){panel().innerHTML='<section class="st-card">'+esc(e.message)+'</section>'}}
+async function navigate(next){tab=next;window.boardNavigate('#scanntech-'+tab);if(next==='nova'){render();return}panel().innerHTML='<section class="st-card">Carregando...</section>';try{await refresh()}catch(e){panel().innerHTML='<section class="st-card">'+esc(e.message)+'</section>'}}
 window.abrirScanntech=()=>{if(!exigirModulo('scanntech','Scanntech'))return;setModule('scanntech');setView('scanntech');$('setorTitulo').textContent='Scanntech';$('setorDescricao').textContent='Análise de promoções, margens e controle de placas.';navigate('dashboard')};
 window.navegarScanntech=navigate;
 })();

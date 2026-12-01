@@ -50,13 +50,13 @@
   window.abrirRecebimento=async(aba='notas')=>{
     if(!exigirModulo('recebimento','Recebimento'))return;
     modo='recebimento'; tab=['notas','nova','xml','caminhoes'].includes(aba)?aba:'notas';
-    setModule('recebimento');setView('recebimento');history.replaceState(null,'','#recebimento');
+    setModule('recebimento');setView('recebimento');window.boardNavigate('#recebimento');
     await render();
   };
   window.abrirCpd=async(aba='notas')=>{
     if(!exigirModulo('cpd','CPD'))return;
     modo='cpd'; tab=['notas','xml','cpd'].includes(aba)?aba:'notas';
-    setModule('cpd');setView('cpd');history.replaceState(null,'','#cpd');
+    setModule('cpd');setView('cpd');window.boardNavigate('#cpd');
     await render();
   };
   async function render(){

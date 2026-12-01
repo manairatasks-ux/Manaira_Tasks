@@ -9,7 +9,7 @@ function visiveis(){return dados.filter(p=>(!somenteComSaldo||p.estoque_galpao>0
  const x=a[ordenacao.campo],y=b[ordenacao.campo];if(x==null)return y==null?0:1;if(y==null)return -1;
  return ((x-y)||a.descricao.localeCompare(b.descricao,'pt-BR'))*ordenacao.direcao;
 });}
-function entrar(){if(!exigirModulo('pedidos_galpao','Pedidos ao Galpão'))return;setModule('pedidos-galpao');setView('pedidos-galpao');$p('setorTitulo').textContent='Pedidos ao Galpão';$p('setorDescricao').textContent='Sugestões por distribuição de estoque e guias PDF/Excel. Nenhum estoque é alterado.';history.replaceState(null,'','#pedidos-galpao');render();carregarAtual();if(!monitorTimer)monitorTimer=setInterval(()=>{if(!polling&&$p('pedidosGalpaoPanel')&&!$p('pedidosGalpaoPanel').classList.contains('hidden'))carregarAtual();},30000);}
+function entrar(){if(!exigirModulo('pedidos_galpao','Pedidos ao Galpão'))return;setModule('pedidos-galpao');setView('pedidos-galpao');$p('setorTitulo').textContent='Pedidos ao Galpão';$p('setorDescricao').textContent='Sugestões por distribuição de estoque e guias PDF/Excel. Nenhum estoque é alterado.';window.boardNavigate('#pedidos-galpao');render();carregarAtual();if(!monitorTimer)monitorTimer=setInterval(()=>{if(!polling&&$p('pedidosGalpaoPanel')&&!$p('pedidosGalpaoPanel').classList.contains('hidden'))carregarAtual();},30000);}
 function render(){const panel=$p('pedidosGalpaoPanel');if(!panel)return;
  panel.innerHTML=`<div class="pg-shell"><div class="pg-top"><div><h2>Reposição sugerida</h2><p>Compare o estoque GZ com o Galpão. A loja é estimada pela diferença.</p></div><button id="pgAtualizar" type="button">↻ Atualizar estoques</button></div>
  <div class="pg-sync-status" id="pgStatus">Carregando último relatório salvo...</div>

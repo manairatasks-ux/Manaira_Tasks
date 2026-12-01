@@ -63,7 +63,7 @@
   }
   async function render(){
     if(!canUse())return;
-    setModule('manaira-ia');setView('manaira-ia');window.history.replaceState(null,'','#manaira-ia');
+    setModule('manaira-ia');setView('manaira-ia');window.boardNavigate('#manaira-ia');
     out.innerHTML='<div class="mia-loading">Consultando dados do Galpão...</div>';
     try{
       const d=await api('/api/manaira-ia/dashboard?periodo='+period);
