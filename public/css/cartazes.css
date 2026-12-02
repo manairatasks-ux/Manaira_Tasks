@@ -749,7 +749,7 @@
 
 /* A4 inteiro ocupa exclusivamente a area util da folha (5 mm de seguranca).
    As duas plaquinhas pequenas tem ordem superior/inferior invertida no HTML;
-   uma unica plaquinha permanece no primeiro espaco (alto/esquerda). */
+   a primeira coluna logica imprime na metade oposta do A4 paisagem (direita). */
 .cartaz-print-sheet-full {
   display: block;
   position: relative;

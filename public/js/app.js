@@ -6376,7 +6376,7 @@ function cartazImpressaoPaginaHtml(pagina, paginaIndex, opts = {}) {
   const remove = opts.remove !== false;
   const output = !!opts.output;
   if (pagina.inteira) return `<div class="cartaz-print-sheet cartaz-print-sheet-full ${output ? 'cartaz-print-sheet-output' : ''}">${cartazImpressaoItemHtml(pagina.inteira, { remove, pagina: paginaIndex, coluna: -1, item: 0 })}</div>`;
-  return `<div class="cartaz-print-sheet ${output ? 'cartaz-print-sheet-output' : ''}">${pagina.colunas.map((col, ci) => `<div class="cartaz-print-column ${col.tipo || 'vazia'}">${col.itens.length ? col.itens.map((item, ii) => ({ item, ii })).reverse().map(({ item, ii }) => cartazImpressaoItemHtml(item, { remove, pagina: paginaIndex, coluna: ci, item: ii })).join('') : '<div class="cartaz-print-slot-empty">Espaço livre</div>'}</div>`).join('')}</div>`;
+  return `<div class="cartaz-print-sheet ${output ? 'cartaz-print-sheet-output' : ''}">${pagina.colunas.map((col, ci) => ({ col, ci })).reverse().map(({ col, ci }) => `<div class="cartaz-print-column ${col.tipo || 'vazia'}">${col.itens.length ? col.itens.map((item, ii) => ({ item, ii })).reverse().map(({ item, ii }) => cartazImpressaoItemHtml(item, { remove, pagina: paginaIndex, coluna: ci, item: ii })).join('') : '<div class="cartaz-print-slot-empty">Espaço livre</div>'}</div>`).join('')}</div>`;
 }
 
 function cartazImpressaoResumoPagina(pagina) {
