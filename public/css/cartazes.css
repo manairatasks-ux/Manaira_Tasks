@@ -471,7 +471,7 @@
 
 .cartaz-print-size-toggle {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 7px;
 }
 
@@ -660,7 +660,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: .5cm;
   overflow: hidden;
 }
@@ -745,6 +745,25 @@
   cursor: pointer;
   box-shadow: 0 2px 7px rgba(0, 0, 0, .25);
   font: 700 17px/1 Arial, sans-serif;
+}
+
+/* A4 inteiro ocupa exclusivamente a area util da folha (5 mm de seguranca).
+   As duas plaquinhas pequenas tem ordem superior/inferior invertida no HTML;
+   uma unica plaquinha permanece no primeiro espaco (alto/esquerda). */
+.cartaz-print-sheet-full {
+  display: block;
+  position: relative;
+}
+.cartaz-print-card.inteira {
+  width: 28.7cm;
+  height: 20cm;
+  max-width: 100%;
+}
+.cartaz-print-card.inteira .cartaz-art {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  flex: none;
 }
 
 .cartaz-print-pages-output {
@@ -885,6 +904,19 @@
     page-break-after: auto;
   }
 
+
+  .cartaz-print-sheet-output.cartaz-print-sheet-full {
+    display: block !important;
+  }
+  .cartaz-print-sheet-output .cartaz-print-card.inteira {
+    width: 287mm !important;
+    height: 200mm !important;
+  }
+  .cartaz-print-sheet-output .cartaz-print-card.inteira .cartaz-art {
+    width: 100% !important;
+    height: 100% !important;
+    aspect-ratio: auto !important;
+  }
 
   .cartaz-print-sheet-output .cartaz-print-column {
     width: 140mm !important;

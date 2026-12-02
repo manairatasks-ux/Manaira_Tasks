@@ -6249,7 +6249,7 @@ function renderCartazesFila() {
 }
 
 function cartazImpressaoNovaPagina() {
-  return { id: cartazUid('pagina'), colunas: [{ tipo: null, itens: [] }, { tipo: null, itens: [] }] };
+  return { id: cartazUid('pagina'), inteira: null, colunas: [{ tipo: null, itens: [] }, { tipo: null, itens: [] }] };
 }
 
 function cartazImpressaoNormalizarPaginas() {
@@ -6259,6 +6259,7 @@ function cartazImpressaoNormalizarPaginas() {
     while (cols.length < 2) cols.push({ tipo: null, itens: [] });
     return {
       id: p?.id || cartazUid('pagina'),
+      inteira: p?.inteira?.cartaz ? { uid: p.inteira.uid || cartazUid('slot'), tamanho: 'inteira', cartaz: cartazNormalizarItemFila(p.inteira.cartaz) || p.inteira.cartaz } : null,
       colunas: cols.map(col => {
         let itens = Array.isArray(col?.itens) ? col.itens.filter(x => x?.cartaz) : [];
         let tipo = col?.tipo === 'grande' ? 'grande' : col?.tipo === 'pequena' ? 'pequena' : null;
@@ -6281,13 +6282,29 @@ function cartazImpressaoNormalizarPaginas() {
 }
 
 function cartazImpressaoTemConteudo(pagina) {
-  return !!pagina?.colunas?.some(col => Array.isArray(col.itens) && col.itens.length);
+  return !!pagina?.inteira || !!pagina?.colunas?.some(col => Array.isArray(col.itens) && col.itens.length);
 }
 
 function cartazImpressaoAdicionar(c) {
   cartazImpressaoNormalizarPaginas();
-  const tamanho = state.cartazImpressaoTamanho === 'grande' ? 'grande' : 'pequena';
+  const tamanho = ['pequena', 'grande', 'inteira'].includes(state.cartazImpressaoTamanho) ? state.cartazImpressaoTamanho : 'pequena';
   let pagina = state.cartazImpressaoPaginas[state.cartazImpressaoPagina];
+  if (tamanho === 'inteira') {
+    if (cartazImpressaoTemConteudo(pagina)) {
+      pagina = cartazImpressaoNovaPagina();
+      state.cartazImpressaoPaginas.push(pagina);
+      state.cartazImpressaoPagina = state.cartazImpressaoPaginas.length - 1;
+    }
+    pagina.inteira = { uid: cartazUid('slot'), tamanho: 'inteira', cartaz: cartazClone(cartazNormalizarItemFila(c) || c) };
+    cartazImpressaoSalvar();
+    renderCartazesImpressao();
+    return;
+  }
+  if (pagina.inteira) {
+    pagina = cartazImpressaoNovaPagina();
+    state.cartazImpressaoPaginas.push(pagina);
+    state.cartazImpressaoPagina = state.cartazImpressaoPaginas.length - 1;
+  }
 
   const encontrar = p => tamanho === 'grande'
     ? p.colunas.findIndex(col => !col.itens.length)
@@ -6309,7 +6326,14 @@ function cartazImpressaoAdicionar(c) {
 }
 
 function cartazImpressaoRemover(paginaIndex, colunaIndex, itemIndex) {
-  const col = state.cartazImpressaoPaginas?.[paginaIndex]?.colunas?.[colunaIndex];
+  const pagina = state.cartazImpressaoPaginas?.[paginaIndex];
+  if (colunaIndex === -1 && pagina?.inteira) {
+    pagina.inteira = null;
+    cartazImpressaoSalvar();
+    renderCartazesImpressao();
+    return;
+  }
+  const col = pagina?.colunas?.[colunaIndex];
   if (!col) return;
   col.itens.splice(itemIndex, 1);
   if (!col.itens.length) col.tipo = null;
@@ -6321,6 +6345,7 @@ function cartazImpressaoLimparPagina() {
   const pagina = state.cartazImpressaoPaginas[state.cartazImpressaoPagina];
   if (!pagina) return;
   if (cartazImpressaoTemConteudo(pagina) && !confirm('Limpar todos os cartazes desta folha?')) return;
+  pagina.inteira = null;
   pagina.colunas = [{ tipo: null, itens: [] }, { tipo: null, itens: [] }];
   cartazImpressaoSalvar();
   renderCartazesImpressao();
@@ -6350,10 +6375,12 @@ function cartazImpressaoItemHtml(item, opts = {}) {
 function cartazImpressaoPaginaHtml(pagina, paginaIndex, opts = {}) {
   const remove = opts.remove !== false;
   const output = !!opts.output;
-  return `<div class="cartaz-print-sheet ${output ? 'cartaz-print-sheet-output' : ''}">${pagina.colunas.map((col, ci) => `<div class="cartaz-print-column ${col.tipo || 'vazia'}">${col.itens.length ? col.itens.map((item, ii) => cartazImpressaoItemHtml(item, { remove, pagina: paginaIndex, coluna: ci, item: ii })).join('') : '<div class="cartaz-print-slot-empty">Espaço livre</div>'}</div>`).join('')}</div>`;
+  if (pagina.inteira) return `<div class="cartaz-print-sheet cartaz-print-sheet-full ${output ? 'cartaz-print-sheet-output' : ''}">${cartazImpressaoItemHtml(pagina.inteira, { remove, pagina: paginaIndex, coluna: -1, item: 0 })}</div>`;
+  return `<div class="cartaz-print-sheet ${output ? 'cartaz-print-sheet-output' : ''}">${pagina.colunas.map((col, ci) => `<div class="cartaz-print-column ${col.tipo || 'vazia'}">${col.itens.length ? col.itens.map((item, ii) => ({ item, ii })).reverse().map(({ item, ii }) => cartazImpressaoItemHtml(item, { remove, pagina: paginaIndex, coluna: ci, item: ii })).join('') : '<div class="cartaz-print-slot-empty">Espaço livre</div>'}</div>`).join('')}</div>`;
 }
 
 function cartazImpressaoResumoPagina(pagina) {
+  if (pagina?.inteira) return '1 folha inteira (A4)';
   let pequenas = 0, grandes = 0;
   pagina?.colunas?.forEach(col => {
     if (col.tipo === 'grande') grandes += col.itens.length;
@@ -6410,7 +6437,7 @@ function renderCartazesImpressao() {
     <section class="cartazes-toolbar"><div><strong>Impressão A4</strong><span>Escolha o tamanho e clique na plaquinha. O sistema encaixa no próximo espaço compatível.</span></div><div class="cartaz-print-toolbar-actions"><button type="button" id="cartazPrintVoltarFila">← Fila</button><button class="primary" type="button" id="cartazPrintImprimir" ${!paginasComConteudo.length ? 'disabled' : ''}>🖨 Imprimir ${paginasComConteudo.length || ''} folha${paginasComConteudo.length === 1 ? '' : 's'}</button></div></section>
     <section class="cartaz-print-layout">
       <aside class="cartaz-print-sidebar">
-        <div class="cartaz-print-size-box"><strong>Tamanho ao clicar</strong><div class="cartaz-print-size-toggle"><button type="button" data-print-size="pequena" class="${state.cartazImpressaoTamanho === 'pequena' ? 'active' : ''}"><b>Pequena</b><span>14 cm · até 4/A4</span></button><button type="button" data-print-size="grande" class="${state.cartazImpressaoTamanho === 'grande' ? 'active' : ''}"><b>Grande</b><span>20 cm · até 2/A4</span></button></div><small>É possível misturar: duas pequenas em uma coluna e uma grande na outra.</small></div>
+        <div class="cartaz-print-size-box"><strong>Tamanho ao clicar</strong><div class="cartaz-print-size-toggle"><button type="button" data-print-size="pequena" class="${state.cartazImpressaoTamanho === 'pequena' ? 'active' : ''}"><b>Pequena</b><span>14 cm · até 4/A4</span></button><button type="button" data-print-size="grande" class="${state.cartazImpressaoTamanho === 'grande' ? 'active' : ''}"><b>Grande</b><span>20 cm · até 2/A4</span></button><button type="button" data-print-size="inteira" class="${state.cartazImpressaoTamanho === 'inteira' ? 'active' : ''}"><b>Folha inteira</b><span>A4 · 1 por folha</span></button></div><small>É possível misturar: duas pequenas em uma coluna e uma grande na outra.</small></div>
         <div class="cartaz-print-source-head"><strong>Fila de plaquinhas</strong><span>${state.cartazFila.length}</span></div>
         <div class="cartaz-print-source-list">${state.cartazFila.length ? state.cartazFila.map((c, i) => `<button type="button" class="cartaz-print-source" data-cartaz-print="${i}"><div class="cartaz-queue-thumb" style="background-image:url('/img/cartazes/${c.modelo}.jpeg')"></div><div><small>${c.modelo === 'oferta' ? 'OFERTA' : 'NORMAL'}</small><strong>${escapeHtml(c.descricao)}</strong><span>${brl(c.preco)}</span></div><b>＋</b></button>`).join('') : '<div class="cartaz-preview-empty">A fila está vazia.</div>'}</div>
       </aside>
@@ -6430,7 +6457,7 @@ function renderCartazesImpressao() {
   $('cartazPrintExcluirFolha').onclick = cartazImpressaoExcluirPagina;
   $('cartazPrintAnterior').onclick = () => { if (state.cartazImpressaoPagina > 0) state.cartazImpressaoPagina--; renderCartazesImpressao(); };
   $('cartazPrintProxima').onclick = () => { if (state.cartazImpressaoPagina < state.cartazImpressaoPaginas.length - 1) state.cartazImpressaoPagina++; renderCartazesImpressao(); };
-  panel.querySelectorAll('[data-print-size]').forEach(b => b.onclick = () => { state.cartazImpressaoTamanho = b.dataset.printSize === 'grande' ? 'grande' : 'pequena'; renderCartazesImpressao(); });
+  panel.querySelectorAll('[data-print-size]').forEach(b => b.onclick = () => { state.cartazImpressaoTamanho = ['pequena', 'grande', 'inteira'].includes(b.dataset.printSize) ? b.dataset.printSize : 'pequena'; renderCartazesImpressao(); });
   panel.querySelectorAll('[data-cartaz-print]').forEach(b => b.onclick = () => { const c = state.cartazFila[Number(b.dataset.cartazPrint)]; if (c) cartazImpressaoAdicionar(c); });
   panel.querySelectorAll('.cartaz-print-remove').forEach(b => b.onclick = e => { e.stopPropagation(); cartazImpressaoRemover(Number(b.dataset.pagina), Number(b.dataset.coluna), Number(b.dataset.item)); });
 }
