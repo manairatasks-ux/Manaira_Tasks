@@ -5,6 +5,9 @@ const {auth} = require('../../middlewares/auth.middleware');
 const {requireModuleAccess} = require('../../middlewares/module-access.middleware');
 const gz = require('../produtos-gz/produtos-gz.service');
 router.use(auth,requireModuleAccess('almoxarifado'));
+const gerenciaSetores = req => ['administrador_principal','administrador','admin'].includes(String(req.user?.perfil||'').toLowerCase());
+function exigirGerencia(req){ if(!gerenciaSetores(req))fail('Somente administradores podem gerenciar setores.',403); }
+const nomeSetor=v=>txt(v,120).replace(/\s+/g,' ').trim();
 const txt=(v,max=300)=>String(v??'').trim().slice(0,max);
 function fail(message,status=400){const e=new Error(message);e.status=status;throw e;}
 function error(res,e){console.error('Uso Interno:',e);res.status(e.status||500).json({error:e.status?e.message:'Falha no Uso Interno. Consulte o servidor.'});}
@@ -28,8 +31,14 @@ function itensValidos(itens){
  }
  return [...unidos.values()];
 }
+async function verificarSetor(c,nome){
+ const r=await c.query('SELECT nome,ativo FROM uso_interno_setores WHERE lower(nome)=lower($1) LIMIT 1',[nome]);
+ if(!r.rows.length)fail('Selecione um setor cadastrado na lista.',400);
+ if(!r.rows[0].ativo)fail('Este setor está desativado.',409);
+ return r.rows[0].nome;
+}
 function validar(b){
- const setor=txt(b.setor,120),colaborador=txt(b.colaborador,160),data=txt(b.data,10),observacao=txt(b.observacao,1000);
+ const setor=nomeSetor(b.setor),colaborador=txt(b.colaborador,160),data=txt(b.data,10),observacao=txt(b.observacao,1000);
  if(!setor||!colaborador||!dataValida(data))fail('Preencha setor, colaborador e data válida.');
  return {setor,colaborador,data,observacao,itens:itensValidos(b.itens)};
 }
@@ -40,6 +49,35 @@ async function estado(c,competencia){
 }
 async function gravar(c,b,id){for(const i of b.itens)await c.query('INSERT INTO uso_interno_itens(retirada_id,codigo_barras,descricao,quantidade,unidade) VALUES($1,$2,$3,$4,$5)',[id,i.codigo_barras,i.descricao,i.quantidade,i.unidade]);}
 async function transacao(fn){const c=await pool.connect();try{await c.query('BEGIN');const r=await fn(c);await c.query('COMMIT');return r;}catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}}
+router.get('/setores',async(req,res)=>{try{
+ const r=await pool.query('SELECT id,nome,ativo FROM uso_interno_setores ORDER BY ativo DESC,nome COLLATE "C" ASC');
+ res.json({setores:r.rows,pode_gerenciar:gerenciaSetores(req)});
+ }catch(e){error(res,e);}});
+router.post('/setores',async(req,res)=>{try{exigirGerencia(req);
+ const nome=nomeSetor(req.body?.nome);if(nome.length<2)fail('Informe um nome de setor com ao menos 2 caracteres.');
+ const r=await transacao(async c=>{
+  const found=await c.query('SELECT id,ativo FROM uso_interno_setores WHERE lower(nome)=lower($1) FOR UPDATE',[nome]);
+  if(found.rows.length)fail('Setor já cadastrado. Ative-o, se estiver desativado.',409);
+  return (await c.query('INSERT INTO uso_interno_setores(nome) VALUES($1) RETURNING *',[nome])).rows[0];
+ });res.status(201).json(r);
+ }catch(e){if(e.code==='23505')e=Object.assign(new Error('Já existe um setor com esse nome.'),{status:409});error(res,e);}});
+router.put('/setores/:id',async(req,res)=>{try{exigirGerencia(req);
+ const id=Number(req.params.id);if(!Number.isSafeInteger(id)||id<1)fail('Setor inválido.');
+ const nome=nomeSetor(req.body?.nome);if(nome.length<2)fail('Informe um nome válido.');
+ const ativo=req.body?.ativo;if(typeof ativo!=='boolean')fail('Informe a situação do setor.');
+ const result=await transacao(async c=>{
+  const old=(await c.query('SELECT * FROM uso_interno_setores WHERE id=$1 FOR UPDATE',[id])).rows[0];
+  if(!old)fail('Setor não encontrado.',404);
+  if(old.nome!==nome){
+   const exists=await c.query('SELECT 1 FROM uso_interno_setores WHERE lower(nome)=lower($1) AND id<>$2',[nome,id]);
+   if(exists.rows.length)fail('Esse nome já pertence a outro setor.',409);
+   // Histórico mantém o nome originalmente digitado na auditoria.
+   const changes=await c.query('UPDATE uso_interno_retiradas SET setor=$1,alterada_em=NOW() WHERE lower(setor)=lower($2) RETURNING id,usuario_id',[nome,old.nome]);
+   for(const r of changes.rows)await c.query(`INSERT INTO uso_interno_auditoria(retirada_id,operacao,usuario_id,dados) VALUES($1,'SETOR_AJUSTADO',$2,$3::jsonb)`,[r.id,req.user.id,JSON.stringify({de:old.nome,para:nome,por:req.user.id})]);
+  }
+  return (await c.query('UPDATE uso_interno_setores SET nome=$1,ativo=$2,atualizado_em=NOW() WHERE id=$3 RETURNING *',[nome,ativo,id])).rows[0];
+ });res.json(result);
+ }catch(e){if(e.code==='23505')e=Object.assign(new Error('Nome de setor duplicado.'),{status:409});error(res,e);}});
 router.get('/produto/:codigo',async(req,res)=>{try{
  const codigo=txt(req.params.codigo,64);if(!/^[a-zA-Z0-9._-]{3,64}$/.test(codigo))fail('Código inválido.');
  const consulta=await gz.consultarProduto({codigoBarras:codigo});
@@ -50,14 +88,17 @@ router.get('/produto/:codigo',async(req,res)=>{try{
  }catch(e){if(!e.status)return res.status(503).json({error:'Consulta GZ indisponível. Preencha a descrição manualmente.'});error(res,e);}});
 router.get('/retiradas',async(req,res)=>{try{
  const mes=String(req.query.mes||new Date().toISOString().slice(0,7));if(!mesValido(mes))fail('Mês inválido.');
+ const setor=nomeSetor(req.query.setor||'');
  const r=await pool.query(`SELECT r.*,TO_CHAR(r.data,'YYYY-MM-DD') AS data,u.nome AS lancado_por,
  COALESCE((SELECT json_agg(json_build_object('id',i.id,'codigo_barras',i.codigo_barras,'descricao',i.descricao,'quantidade',i.quantidade,'unidade',i.unidade) ORDER BY i.id) FROM uso_interno_itens i WHERE i.retirada_id=r.id),'[]'::json) AS itens
  FROM uso_interno_retiradas r JOIN usuarios u ON u.id=r.usuario_id
  WHERE r.data >= ($1||'-01')::date AND r.data < (($1||'-01')::date + INTERVAL '1 month')
- ORDER BY r.data DESC,r.id DESC LIMIT 1500`,[mes]);res.json(r.rows);
+ AND ($2::text='' OR r.setor=$2)
+ ORDER BY r.data DESC,r.id DESC LIMIT 1500`,[mes,setor]);res.json(r.rows);
  }catch(e){error(res,e);}});
 router.post('/retiradas',async(req,res)=>{try{
  const b=validar(req.body||{});const out=await transacao(async c=>{
+  b.setor=await verificarSetor(c,b.setor);
   if(await estado(c,b.data.slice(0,7))!=='ABERTO')fail('Competência fechada. Reabra antes de registrar.',409);
   const r=await c.query('INSERT INTO uso_interno_retiradas(data,setor,colaborador,observacao,usuario_id) VALUES($1,$2,$3,$4,$5) RETURNING id',[b.data,b.setor,b.colaborador,b.observacao,req.user.id]);
   const id=r.rows[0].id;await gravar(c,b,id);
@@ -66,6 +107,7 @@ router.post('/retiradas',async(req,res)=>{try{
  }catch(e){error(res,e);}});
 router.put('/retiradas/:id',async(req,res)=>{try{
  const b=validar(req.body||{});const out=await transacao(async c=>{
+  b.setor=await verificarSetor(c,b.setor);
   const r=await c.query('SELECT * FROM uso_interno_retiradas WHERE id=$1 FOR UPDATE',[req.params.id]);const ant=r.rows[0];if(!ant)fail('Retirada não encontrada.',404);if(ant.cancelada_em)fail('Retirada cancelada.',409);
   if(await estado(c,new Date(ant.data).toISOString().slice(0,7))!=='ABERTO'||await estado(c,b.data.slice(0,7))!=='ABERTO')fail('Competência fechada.',409);
   await c.query('UPDATE uso_interno_retiradas SET data=$1,setor=$2,colaborador=$3,observacao=$4,alterada_em=NOW() WHERE id=$5',[b.data,b.setor,b.colaborador,b.observacao,ant.id]);
@@ -84,16 +126,16 @@ router.post('/retiradas/:id/cancelar',async(req,res)=>{try{
  }catch(e){error(res,e);}});
 router.get('/resumo',async(req,res)=>{try{
  const mes=String(req.query.mes||new Date().toISOString().slice(0,7));if(!mesValido(mes))fail('Mês inválido.');
- const params=[mes];const data=await pool.query(`SELECT i.codigo_barras,i.unidade,MAX(i.descricao) AS descricao,SUM(i.quantidade) AS quantidade,COUNT(DISTINCT r.id)::int AS retiradas
+ const setor=nomeSetor(req.query.setor||'');const params=[mes,setor];const data=await pool.query(`SELECT i.codigo_barras,i.unidade,MAX(i.descricao) AS descricao,SUM(i.quantidade) AS quantidade,COUNT(DISTINCT r.id)::int AS retiradas
  FROM uso_interno_itens i JOIN uso_interno_retiradas r ON r.id=i.retirada_id
- WHERE r.cancelada_em IS NULL AND r.data>=($1||'-01')::date AND r.data<(($1||'-01')::date + INTERVAL '1 month')
+ WHERE r.cancelada_em IS NULL AND r.data>=($1||'-01')::date AND r.data<(($1||'-01')::date + INTERVAL '1 month') AND ($2::text='' OR r.setor=$2)
  GROUP BY i.codigo_barras,i.unidade ORDER BY i.codigo_barras NULLS LAST,i.unidade`,params);
  // Sem codigo: nunca agregar por descricao automaticamente.
  const sem=await pool.query(`SELECT r.id AS retirada_id,TO_CHAR(r.data,'YYYY-MM-DD') AS data,r.setor,r.colaborador,i.descricao,i.quantidade,i.unidade
  FROM uso_interno_itens i JOIN uso_interno_retiradas r ON r.id=i.retirada_id
- WHERE r.cancelada_em IS NULL AND (i.codigo_barras IS NULL OR i.codigo_barras='') AND r.data>=($1||'-01')::date AND r.data<(($1||'-01')::date+INTERVAL '1 month') ORDER BY r.data,r.id,i.id`,params);
+ WHERE r.cancelada_em IS NULL AND (i.codigo_barras IS NULL OR i.codigo_barras='') AND r.data>=($1||'-01')::date AND r.data<(($1||'-01')::date+INTERVAL '1 month') AND ($2::text='' OR r.setor=$2) ORDER BY r.data,r.id,i.id`,params);
  const state=await pool.query('SELECT status,atualizado_em FROM uso_interno_competencias WHERE competencia=$1',[mes]);
- res.json({competencia:mes,status:state.rows[0]?.status||'ABERTO',com_codigo:data.rows.filter(x=>x.codigo_barras),sem_codigo:sem.rows});
+ res.json({competencia:mes,status:state.rows[0]?.status||'ABERTO',setor: setor||null,com_codigo:data.rows.filter(x=>x.codigo_barras),sem_codigo:sem.rows});
  }catch(e){error(res,e);}});
 router.post('/competencias/:mes/status',async(req,res)=>{try{
  const mes=req.params.mes,status=String(req.body?.status||'');if(!mesValido(mes)||!['ABERTO','CONFERIDO','BAIXADO'].includes(status))fail('Mês ou status inválido.');
