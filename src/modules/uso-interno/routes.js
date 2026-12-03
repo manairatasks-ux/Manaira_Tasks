@@ -137,6 +137,23 @@ router.get('/resumo',async(req,res)=>{try{
  const state=await pool.query('SELECT status,atualizado_em FROM uso_interno_competencias WHERE competencia=$1',[mes]);
  res.json({competencia:mes,status:state.rows[0]?.status||'ABERTO',setor: setor||null,com_codigo:data.rows.filter(x=>x.codigo_barras),sem_codigo:sem.rows});
  }catch(e){error(res,e);}});
+// Exportacao detalhada: consulta todos os setores no mesmo mes, independentemente da paginacao da tela.
+router.get('/relatorio-setores/:formato',async(req,res)=>{try{
+ const formato=String(req.params.formato||'');if(!['pdf','csv'].includes(formato))fail('Formato inválido.',400);
+ const mes=String(req.query.mes||'');if(!mesValido(mes))fail('Mês inválido.');
+ const setor=nomeSetor(req.query.setor||'');
+ const r=await pool.query(`SELECT r.id AS retirada_id,TO_CHAR(r.data,'YYYY-MM-DD') AS data,
+ r.setor,r.colaborador,COALESCE(r.observacao,'') AS observacao,
+ i.codigo_barras,i.descricao,i.unidade,i.quantidade
+ FROM uso_interno_retiradas r JOIN uso_interno_itens i ON i.retirada_id=r.id
+ WHERE r.cancelada_em IS NULL AND r.data>=($1||'-01')::date
+ AND r.data<(($1||'-01')::date+INTERVAL '1 month') AND ($2::text='' OR r.setor=$2)
+ ORDER BY r.setor COLLATE "C",r.data,r.id,i.id`,[mes,setor]);
+ // Evita esgotar memoria em exportacoes extremamente grandes.
+ if(r.rows.length>50000)fail('Relatório muito grande. Filtre por setor ou mês.',413);
+ const {downloadCsv,downloadPdf}=require('./relatorio-setores');
+ if(formato==='pdf')downloadPdf(res,r.rows,mes,setor);else downloadCsv(res,r.rows,mes,setor);
+ }catch(e){if(res.headersSent){console.error('Erro ao gerar PDF Uso Interno:',e);res.destroy(e);}else error(res,e);}});
 router.post('/competencias/:mes/status',async(req,res)=>{try{
  const mes=req.params.mes,status=String(req.body?.status||'');if(!mesValido(mes)||!['ABERTO','CONFERIDO','BAIXADO'].includes(status))fail('Mês ou status inválido.');
  const out=await transacao(async c=>{

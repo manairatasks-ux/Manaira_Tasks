@@ -4,3 +4,5 @@ uploads/*
 !uploads/.gitkeep
 agente-ollama-windows
 scripts/
+# Relatórios locais com dados internos (não versionar)
+scripts/relatorios_uso_interno/*.csv

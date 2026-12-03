@@ -1799,7 +1799,7 @@ async function abrirAlmoxarifado(view = 'dashboard') {
   $('setorTitulo').textContent = titulo;
   $('setorDescricao').textContent = descricao;
   boardNavigate(view === 'dashboard' ? '#almoxarifado' : `#almoxarifado/${view}`);
-  if (view === 'uso-interno') return window.renderUsoInterno($('almoxPanel'), api);
+  if (view === 'uso-interno') return window.renderUsoInterno($('almoxPanel'), api, baixarArquivoAutenticado);
   if (view === 'dashboard') return renderAlmoxDashboard();
   if (view === 'estoque') return renderAlmoxEstoque();
   if (view === 'entrada') return renderAlmoxMovimento('ENTRADA');
