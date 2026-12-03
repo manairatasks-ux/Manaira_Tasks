@@ -40,3 +40,11 @@ CREATE TABLE IF NOT EXISTS sb_eventos (
  criado_em TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS sb_eventos_solicitacao_idx ON sb_eventos(solicitacao_id,criado_em);
+
+-- V74.59: acompanhamento do envio individual e revisões online.
+ALTER TABLE sb_solicitacoes ADD COLUMN IF NOT EXISTS revisao_pendente BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE sb_documentos ADD COLUMN IF NOT EXISTS enviado_cliente_em TIMESTAMPTZ;
+ALTER TABLE sb_documentos ADD COLUMN IF NOT EXISTS enviado_cliente_por INTEGER REFERENCES usuarios(id);
+ALTER TABLE sb_documentos ADD COLUMN IF NOT EXISTS enviado_cliente_canal TEXT;
+ALTER TABLE sb_documentos ADD COLUMN IF NOT EXISTS enviado_cliente_observacao TEXT;
+CREATE INDEX IF NOT EXISTS sb_documentos_envio_idx ON sb_documentos(solicitacao_id,tipo,enviado_cliente_em);
