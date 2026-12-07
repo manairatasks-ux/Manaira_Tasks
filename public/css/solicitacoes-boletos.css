@@ -17,7 +17,7 @@
 .sb-flow-column header{padding:13px;background:#eaf2fb;border-bottom:3px solid #2773a5;display:grid;gap:5px}
 .sb-flow-column:nth-child(2) header{border-color:#e6ad43}.sb-flow-column:nth-child(3) header{border-color:#34a47d}.sb-flow-column:nth-child(4) header{border-color:#687bb4}
 .sb-flow-column header small{color:#53657a}.sb-count{float:right;border-radius:20px;background:#d8e5f2;padding:2px 8px}
-.sb-flow-list{padding:9px;display:grid;gap:9px;max-height:65vh;overflow-y:auto}
+.sb-flow-list{padding:9px;display:grid;gap:9px;max-height:none;overflow-y:visible;align-content:start}
 .sb-flow-card{background:white;border:1px solid #dce5ef;border-radius:9px;padding:11px;min-width:0;overflow-wrap:anywhere}
 .sb-flow-card p{color:#596a7a;font-size:12px;margin:6px 0}.sb-flow-card .sb-actions{align-items:center;justify-content:space-between;margin-top:10px}
 .sb-flow-card .sb-secondary{padding:7px 10px}.sb-tag.enviado{background:#d9e8ff;color:#264779}

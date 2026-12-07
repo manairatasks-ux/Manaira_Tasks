@@ -4,7 +4,7 @@
 const root=()=>document.getElementById('solicitacoesBoletosPanel');
 const base='/api/solicitacoes-boletos';
 let area='online',list=[],status='',search='',current=null,busy=false;
-const PAGE_SIZE_ONLINE=8,PAGE_SIZE_FINANCEIRO=12;
+const PAGE_SIZE_ONLINE=10,PAGE_SIZE_FINANCEIRO=12;
 let pages={pendente:1,em_preparacao:1,pronto:1,enviado:1,arquivo:1,financeiro:1};
 const resetPages=()=>{for(const k of Object.keys(pages))pages[k]=1;};
 function pageData(rows,key,pageSize){const total=Math.max(1,Math.ceil(rows.length/pageSize));const page=Math.min(Math.max(1,pages[key]||1),total);pages[key]=page;return {page,total,rows:rows.slice((page-1)*pageSize,page*pageSize)};}
