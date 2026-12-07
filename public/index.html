@@ -104,6 +104,13 @@
       <div id="orcamentosMenu" class="module-menu hidden"><div class="module-menu-title">ORÇAMENTOS</div><button class="nav-main" id="btnOrcamentos">▤ Novo orçamento e histórico</button></div>
       <div id="recebimentoMenu" class="module-menu hidden"><div class="module-menu-title" id="recMenuTitulo">RECEBIMENTO</div><button class="nav-main" id="btnRecebimento">▤ Conferências</button><button class="nav-main" id="btnRecebimentoXml">📥 Receber notas XML</button><button class="nav-main" id="btnRecebimentoCaminhoes">🚚 Caminhões</button></div>
       <div id="cpdMenu" class="module-menu hidden"><div class="module-menu-title">CPD</div><button class="nav-main" id="btnCpd">▤ Controle de notas</button><button class="nav-main" id="btnCpdXml">📥 Notas disponíveis (XML)</button></div>
+      <div id="marketingMenu" class="module-menu hidden">
+        <div class="module-menu-title">MARKETING · PROTÓTIPO</div>
+        <button class="nav-main" data-mkt-tab="dashboard">▦ Dashboard</button>
+        <button class="nav-main" data-mkt-tab="contratos">▤ Contratos e fornecedores</button>
+        <button class="nav-main" data-mkt-tab="entregas">✓ Controle de entregas</button>
+        <button class="nav-main" data-mkt-tab="calendario">▦ Calendário</button>
+      </div>
       <div id="pontosExtrasMenu" class="module-menu hidden">
         <div class="module-menu-title">PONTOS EXTRAS</div>
         <button class="nav-main" id="btnPontosExtrasMapa" data-pe-menu="mapa">⌖ Mapa da loja</button>
@@ -227,6 +234,7 @@
 <button class="module-card" id="cardRecebimento" type="button"><span class="module-icon">📦</span><span class="module-card-copy"><strong>Recebimento</strong><small>Chegada e conferência de mercadorias no tablet.</small></span><span class="module-arrow">→</span></button>
 <button class="module-card" id="cardCpd" type="button"><span class="module-icon">🖥️</span><span class="module-card-copy"><strong>CPD</strong><small>Notas fiscais, lançamentos, pendências e histórico.</small></span><span class="module-arrow">→</span></button>
 <button class="module-card" id="cardOrcamentos" type="button"><span class="module-icon">🧾</span><span class="module-card-copy"><strong>Orçamentos</strong><small>Produtos GZ, propostas comerciais, descontos e PDF.</small></span><span class="module-arrow">→</span></button>
+<button class="module-card" id="cardMarketing" type="button"><span class="module-icon">📣</span><span class="module-card-copy"><strong>Marketing</strong><small>Plano Anual 2027, fornecedores, contratos e contrapartidas.</small></span><span class="module-arrow">→</span></button>
 <button class="module-card" id="cardPontosExtras" type="button"><span class="module-icon">📍</span><span class="module-card-copy"><strong>Pontos Extras</strong><small>Mapa comercial, fornecedores, contratos e pagamentos.</small></span><span class="module-arrow">→</span></button>
 <button class="module-card" id="cardManairaRotas" type="button"><span class="module-icon">🛵</span><span class="module-card-copy"><strong>Manaíra Rotas</strong><small>Mapa de entregas, CEPs em lote, rotas e GPS.</small></span><span class="module-arrow">→</span></button>
 <button class="module-card" id="cardEcommerceProd" type="button"><span class="module-icon">📊</span><span class="module-card-copy"><strong>Produtividade E-commerce</strong><small>Indicadores VIP, equipe, comparativos e importações.</small></span><span class="module-arrow">→</span></button>
@@ -255,6 +263,7 @@
       <section id="pedidosGalpaoPanel" class="dashboard hidden"></section>
       <section id="rhPanel" class="dashboard hidden"></section>
       <section id="orcamentosPanel" class="dashboard hidden"></section>
+      <section id="marketingPanel" class="dashboard hidden"></section>
       <section id="pontosExtrasPanel" class="dashboard hidden"></section>
       <section id="manairaRotasPanel" class="dashboard hidden"></section>
       <section id="ecommerceProdPanel" class="dashboard hidden"></section>
@@ -292,6 +301,8 @@
   <script src="/js/recebimento.js"></script>
   <script src="/js/orcamentos.js"></script>
   <script src="/js/pitstop.js"></script>
+  <link rel="stylesheet" href="/css/marketing.css?v=74.63">
+  <script src="/js/marketing.js?v=74.63"></script>
   <script src="/js/pontos-extras.js"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" defer></script>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />

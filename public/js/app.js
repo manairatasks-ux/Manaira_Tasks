@@ -215,6 +215,7 @@ function configurarMenuPorPerfil() {
   const onlineBoletos=temAcessoModulo('online_boletos');
   const financeiroBoletos=temAcessoModulo('financeiro_boletos');
   const pontosExtras = temAcessoModulo('pontos_extras');
+  const marketing = temAcessoModulo('marketing');
   const produtosGz = temAcessoModulo('consulta_produtos');
   const cartazes = temAcessoModulo('cartazes');
 
@@ -245,6 +246,7 @@ function configurarMenuPorPerfil() {
   $('cardOnlineBoletos')?.classList.toggle('hidden', !onlineBoletos);
   $('cardFinanceiroBoletos')?.classList.toggle('hidden', !financeiroBoletos);
   $('cardPontosExtras')?.classList.toggle('hidden', !pontosExtras);
+  $('cardMarketing')?.classList.toggle('hidden', !marketing);
   $('cardProdutosGz')?.classList.toggle('hidden', !produtosGz);
   $('cardCartazes')?.classList.toggle('hidden', !cartazes);
   $('btnGalpaoImportar')?.classList.toggle('hidden', state.usuario?.perfil !== 'administrador_principal');
@@ -312,7 +314,7 @@ function escapeHtml(text) {
 
 function setModule(module) {
   // Módulos que não alteravam a URL também precisam ter retorno pelo Android.
-  const implicitRoutes = new Set(['pontos-extras','manaira-rotas','ecommerce-produtividade','transferencias-avaria','online-boletos','financeiro-boletos','scanntech']);
+  const implicitRoutes = new Set(['pontos-extras','marketing','manaira-rotas','ecommerce-produtividade','transferencias-avaria','online-boletos','financeiro-boletos','scanntech']);
   if (implicitRoutes.has(module) && typeof window.boardNavigate === 'function') window.boardNavigate('#' + module);
   state.module = module;
   $('activityMenu')?.classList.toggle('hidden', module !== 'atividades');
@@ -334,10 +336,11 @@ function setModule(module) {
   $('onlineBoletosMenu')?.classList.toggle('hidden', module !== 'online-boletos');
   $('financeiroBoletosMenu')?.classList.toggle('hidden', module !== 'financeiro-boletos');
   $('pontosExtrasMenu')?.classList.toggle('hidden', module !== 'pontos-extras');
+  $('marketingMenu')?.classList.toggle('hidden', module !== 'marketing');
   $('produtosGzMenu')?.classList.toggle('hidden', module !== 'produtos-gz');
   $('cartazesMenu')?.classList.toggle('hidden', module !== 'cartazes');
   $('btnHome')?.classList.toggle('active', module === 'home');
-  const labels = { home: 'Central de módulos', atividades: 'Módulo Atividades', os: 'Módulo Ordem de Serviço', admin: 'Administração', almoxarifado: 'Módulo Almoxarifado', galpao: 'Módulo Galpão', 'pedidos-galpao': 'Pedidos ao Galpão', rh: 'Módulo Recursos Humanos', recebimento: 'Módulo Recebimento', cpd: 'Módulo CPD', orcamentos: 'Orçamentos', pitstop: 'Pit Stop', 'manaira-rotas': 'Manaíra Rotas', 'ecommerce-produtividade': 'Produtividade E-commerce', scanntech: 'Scanntech', 'transferencias-avaria':'Prevenção e Avaria', 'online-boletos':'Online', 'financeiro-boletos':'Financeiro', 'pontos-extras': 'Pontos Extras', 'produtos-gz': 'Consulta de Produtos', cartazes: 'Módulo Cartazes', 'manaira-ia': 'Manaíra IA' };
+  const labels = { home: 'Central de módulos', atividades: 'Módulo Atividades', os: 'Módulo Ordem de Serviço', admin: 'Administração', almoxarifado: 'Módulo Almoxarifado', galpao: 'Módulo Galpão', 'pedidos-galpao': 'Pedidos ao Galpão', rh: 'Módulo Recursos Humanos', recebimento: 'Módulo Recebimento', cpd: 'Módulo CPD', orcamentos: 'Orçamentos', pitstop: 'Pit Stop', 'manaira-rotas': 'Manaíra Rotas', 'ecommerce-produtividade': 'Produtividade E-commerce', scanntech: 'Scanntech', 'transferencias-avaria':'Prevenção e Avaria', 'online-boletos':'Online', 'financeiro-boletos':'Financeiro', 'pontos-extras': 'Pontos Extras', marketing: 'Marketing · Protótipo', 'produtos-gz': 'Consulta de Produtos', cartazes: 'Módulo Cartazes', 'manaira-ia': 'Manaíra IA' };
   if ($('moduleLabel')) $('moduleLabel').textContent = labels[module] || 'Manaíra Board';
 }
 
@@ -363,6 +366,7 @@ function setView(view) {
   const isTransferenciasAvaria=view==='transferencias-avaria';
   const isSolicitacoesBoletos=view==='online-boletos'||view==='financeiro-boletos';
   const isPontosExtras = view === 'pontos-extras';
+  const isMarketing = view === 'marketing';
   const isProdutosGz = view === 'produtos-gz';
   const isCartazes = view === 'cartazes';
   $('homePanel')?.classList.toggle('hidden', !isHome);
@@ -385,6 +389,7 @@ function setView(view) {
   $('transferenciasAvariaPanel')?.classList.toggle('hidden', !isTransferenciasAvaria);
   $('solicitacoesBoletosPanel')?.classList.toggle('hidden', !isSolicitacoesBoletos);
   $('pontosExtrasPanel')?.classList.toggle('hidden', !isPontosExtras);
+  $('marketingPanel')?.classList.toggle('hidden', !isMarketing);
   $('produtosGzPanel')?.classList.toggle('hidden', !isProdutosGz);
   $('cartazesPanel')?.classList.toggle('hidden', !isCartazes);
   $('printFooter').classList.toggle('hidden', isHome || isCartazes);
@@ -527,7 +532,8 @@ async function init() {
     if (location.hash.startsWith('#almoxarifado') && temAcessoModulo('almoxarifado')) {
       const sub = location.hash.split('/')[1] || 'dashboard';
       await abrirAlmoxarifado(['dashboard','estoque','entrada','saida','historico','ajustes','uso-interno'].includes(sub) ? sub : 'dashboard');
-    } else abrirHome();
+    } else if (location.hash === '#marketing' && temAcessoModulo('marketing')) window.abrirMarketing?.();
+    else abrirHome();
   } catch {
     localStorage.removeItem('mb_token');
     state.token = null;
@@ -6562,3 +6568,6 @@ document.querySelectorAll('[data-sb-area]').forEach(b=>b.addEventListener('click
 $('cardSolicitacoesMateriais')?.addEventListener('click',()=>window.open('/solicitacoes-materiais.html','_self'));
 $('btnAlmoxSolicitacoes')?.addEventListener('click',()=>window.open('/almoxarifado-solicitacoes.html','_self'));
 $('btnSolicitacoesAcessar')?.addEventListener('click',()=>window.open('/solicitacoes-materiais.html','_self'));
+
+$('cardMarketing')?.addEventListener('click',()=>window.abrirMarketing?.());
+document.querySelectorAll('[data-mkt-tab]').forEach(b=>b.addEventListener('click',()=>window.navegarMarketing?.(b.dataset.mktTab)));

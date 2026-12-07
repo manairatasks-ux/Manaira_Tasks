@@ -150,6 +150,7 @@ async function initDb() {
       ('cpd', 'CPD', 'Controle documental e status das notas fiscais.', 92, TRUE),
       ('orcamentos', 'Orçamentos', 'Cotações comerciais, descontos autorizados e documentos.', 100, TRUE),
       ('pitstop', 'Pit Stop', 'Registro fotográfico dos abastecimentos, histórico e relatórios PDF.', 110, TRUE),
+      ('marketing', 'Marketing · Protótipo', 'Gestão de planos anuais e contrapartidas; dados locais demonstrativos.', 115, TRUE),
       ('pontos_extras', 'Pontos Extras', 'Mapa, fornecedores, contratos, pacotes e financeiro.', 120, TRUE),
       ('manaira_rotas', 'Manaíra Rotas', 'Roteirização do e-commerce, GPS e entregas.', 130, TRUE),
       ('ecommerce_produtividade', 'Produtividade E-commerce', 'Indicadores dos separadores por relatórios VIP.', 140, TRUE),
