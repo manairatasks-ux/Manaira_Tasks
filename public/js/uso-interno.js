@@ -1,4 +1,4 @@
-/* Uso Interno V74.50 - separado da movimentação de estoque do Almoxarifado */
+/* Uso Interno V74.65 - separado da movimentação de estoque do Almoxarifado */
 (function(){
 'use strict';
 const base='/api/almoxarifado/uso-interno';
@@ -57,9 +57,55 @@ function novo(){if(!edicao)linhas=[linha()];else linhas=edicao.itens.map(x=>linh
  if(!b.itens.length||b.itens.some(x=>!x.descricao.trim()||!Number.isFinite(Number(x.quantidade))||Number(x.quantidade)<=0))return alert('Revise a descrição e a quantidade dos produtos.');
  try{bloqueado=true;elem('ui-save').disabled=true;elem('ui-msg').textContent='Salvando...';await api(`${base}/retiradas${edicao?'/'+edicao.id:''}`,{method:edicao?'PUT':'POST',body:JSON.stringify(b)});edicao=null;tela='historico';await abrir();}catch(err){mostrarErro(err);elem('ui-save').disabled=false;elem('ui-msg').textContent='Não foi possível salvar.';}finally{bloqueado=false;}};
 }
-async function historico(){baseTela(`<div class="ui-card"><div class="ui-heading"><h3>Histórico de retiradas</h3><div class="ui-filter-row"><label>Competência <input type="month" id="ui-mes" value="${mes}"></label><label>Setor ${escolhaSetor('ui-filtro-setor',filtroSetor,true)}</label></div></div><div id="ui-lista">Carregando registros...</div></div>`);elem('ui-mes').onchange=e=>{mes=e.target.value;historico()};elem('ui-filtro-setor').onchange=e=>{filtroSetor=e.target.value;historico()};try{const dados=await api(`${base}/retiradas?mes=${encodeURIComponent(mes)}&setor=${encodeURIComponent(filtroSetor)}`);if(tela!=='historico')return;const box=elem('ui-lista');box.innerHTML=dados.length?dados.map(r=>`<div class="ui-retirada"><div><b>#${r.id} · ${esc(String(r.data).slice(0,10).split('-').reverse().join('/'))} · ${esc(r.setor)}</b><div>${esc(r.colaborador)} · ${r.itens.length} item(ns)</div><small>${r.cancelada_em?'Cancelada — '+esc(r.motivo_cancelamento):r.itens.map(i=>`${esc(i.descricao)} (${fmt(i.quantidade)} ${esc(i.unidade)})`).join(' · ')}</small></div><div class="ui-tools">${r.cancelada_em?'<span>Cancelada</span>':`<button data-editar="${r.id}">Editar</button><button data-cancelar="${r.id}">Cancelar</button>`}</div></div>`).join(''):'<p>Nenhuma retirada para os filtros selecionados.</p>';
- box.querySelectorAll('[data-editar]').forEach(b=>b.onclick=()=>{edicao=dados.find(x=>x.id===Number(b.dataset.editar));tela='novo';novo()});box.querySelectorAll('[data-cancelar]').forEach(b=>b.onclick=async()=>{const motivo=prompt('Justificativa do cancelamento (mín. 5 caracteres):');if(motivo===null)return;if(motivo.trim().length<5)return alert('Informe a justificativa.');if(!confirm('Cancelar esta retirada? Ela deixará de contar no fechamento mensal.'))return;try{await api(`${base}/retiradas/${b.dataset.cancelar}/cancelar`,{method:'POST',body:JSON.stringify({motivo})});historico()}catch(e){mostrarErro(e)}});
- }catch(e){if(elem('ui-lista'))elem('ui-lista').textContent=e.message;}}
+async function historico(){
+ baseTela(`<div class="ui-card"><div class="ui-heading"><h3>Histórico de retiradas</h3><div class="ui-filter-row"><label>Competência <input type="month" id="ui-mes" value="${mes}"></label><label>Setor ${escolhaSetor('ui-filtro-setor',filtroSetor,true)}</label></div></div><div id="ui-lista">Carregando registros...</div></div>`);
+ elem('ui-mes').onchange=e=>{mes=e.target.value;historico()};
+ elem('ui-filtro-setor').onchange=e=>{filtroSetor=e.target.value;historico()};
+ try{
+  const dados=await api(`${base}/retiradas?mes=${encodeURIComponent(mes)}&setor=${encodeURIComponent(filtroSetor)}`);
+  if(tela!=='historico')return;
+  const box=elem('ui-lista');
+  box.innerHTML=dados.length?dados.map(r=>{
+   const itens=Array.isArray(r.itens)?r.itens:[];
+   const cancelada=!!r.cancelada_em;
+   const detalheId=`ui-detalhe-${r.id}`;
+   return `<div class="ui-retirada ui-retirada-colapsavel">
+    <div class="ui-retirada-resumo">
+     <div class="ui-retirada-identificacao">
+      <b>#${r.id} · ${esc(String(r.data).slice(0,10).split('-').reverse().join('/'))} · ${esc(r.setor)}</b>
+      <div>${esc(r.colaborador)} · ${itens.length} item(ns)</div>
+      ${cancelada?`<small class="ui-retirada-cancelada">Cancelada — ${esc(r.motivo_cancelamento||'Sem motivo informado')}</small>`:''}
+     </div>
+     <div class="ui-tools">
+      <button type="button" class="ui-ver-itens" data-ver-itens="${r.id}" aria-expanded="false" aria-controls="${detalheId}">Ver itens (${itens.length}) <span aria-hidden="true">▾</span></button>
+      ${cancelada?'<span class="ui-retirada-cancelada">Cancelada</span>':`<button data-editar="${r.id}">Editar</button><button data-cancelar="${r.id}">Cancelar</button>`}
+     </div>
+    </div>
+    <div id="${detalheId}" class="ui-retirada-detalhes" hidden>
+     <div class="ui-retirada-detalhes-titulo">Produtos desta retirada</div>
+     ${itens.length?`<ol class="ui-retirada-itens">${itens.map(i=>`<li class="ui-retirada-item"><span class="ui-retirada-item-nome">${esc(i.descricao||'Produto sem descrição')}</span><span class="ui-retirada-item-quantidade">${fmt(i.quantidade)} ${esc(i.unidade||'UN')}</span>${i.codigo_barras?`<small>Código: ${esc(i.codigo_barras)}</small>`:''}</li>`).join('')}</ol>`:'<p>Nenhum item registrado.</p>'}
+     ${r.observacao?`<p class="ui-retirada-observacao"><b>Observações:</b> ${esc(r.observacao)}</p>`:''}
+    </div>
+   </div>`;
+  }).join(''):'<p>Nenhuma retirada para os filtros selecionados.</p>';
+  box.querySelectorAll('[data-ver-itens]').forEach(b=>b.onclick=()=>{
+   const detalhes=box.querySelector('#ui-detalhe-'+b.dataset.verItens);
+   if(!detalhes)return;
+   const abrir=detalhes.hidden;
+   detalhes.hidden=!abrir;
+   b.setAttribute('aria-expanded',String(abrir));
+   b.innerHTML=abrir?'Ocultar itens <span aria-hidden="true">▴</span>':`Ver itens (${(dados.find(r=>r.id===Number(b.dataset.verItens))?.itens||[]).length}) <span aria-hidden="true">▾</span>`;
+  });
+  box.querySelectorAll('[data-editar]').forEach(b=>b.onclick=()=>{edicao=dados.find(x=>x.id===Number(b.dataset.editar));tela='novo';novo()});
+  box.querySelectorAll('[data-cancelar]').forEach(b=>b.onclick=async()=>{
+   const motivo=prompt('Justificativa do cancelamento (mín. 5 caracteres):');
+   if(motivo===null)return;
+   if(motivo.trim().length<5)return alert('Informe a justificativa.');
+   if(!confirm('Cancelar esta retirada? Ela deixará de contar no fechamento mensal.'))return;
+   try{await api(`${base}/retiradas/${b.dataset.cancelar}/cancelar`,{method:'POST',body:JSON.stringify({motivo})});historico()}catch(e){mostrarErro(e)}
+  });
+ }catch(e){if(elem('ui-lista'))elem('ui-lista').textContent=e.message;}
+}
 function csv(text,filename){const blob=new Blob(['\ufeff'+text],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1200)}
 function escapeCSV(x){let v=String(x??'');if(/^[\s]*[=+@\-]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'}
 async function fechamento(){baseTela(`<div class="ui-card"><div class="ui-heading"><h3>Fechamento mensal</h3><div class="ui-filter-row"><label>Competência <input type="month" id="ui-mes" value="${mes}"></label><label>Setor ${escolhaSetor('ui-filtro-setor',filtroSetor,true)}</label></div></div><div id="ui-fechamento">Carregando relatório...</div></div>`);elem('ui-mes').onchange=e=>{mes=e.target.value;fechamento()};elem('ui-filtro-setor').onchange=e=>{filtroSetor=e.target.value;fechamento()};try{const r=await api(`${base}/resumo?mes=${encodeURIComponent(mes)}&setor=${encodeURIComponent(filtroSetor)}`);if(tela!=='fechamento')return;const box=elem('ui-fechamento');box.innerHTML=`<div class="ui-status">Situação do mês: <strong>${esc(r.status)}</strong> · ${esc(filtroSetor||'Todos os setores')}</div><p>Os produtos com código são agrupados para baixa manual no GZ. Produtos sem código ficam separados. Nenhuma baixa automática é realizada.</p><h4>Produtos com código de barras (${r.com_codigo.length})</h4><div class="ui-scroll"><table class="ui-table"><thead><tr><th>Código</th><th>Descrição</th><th>Unidade</th><th>Quantidade total</th></tr></thead><tbody>${r.com_codigo.map(x=>`<tr><td>${esc(x.codigo_barras)}</td><td>${esc(x.descricao)}</td><td>${esc(x.unidade)}</td><td>${fmt(x.quantidade)}</td></tr>`).join('')||'<tr><td colspan="4">Nenhum item</td></tr>'}</tbody></table></div><h4>Itens sem código (${r.sem_codigo.length})</h4><div class="ui-scroll"><table class="ui-table"><thead><tr><th>Data</th><th>Setor</th><th>Descrição</th><th>Quantidade</th><th>Colaborador</th></tr></thead><tbody>${r.sem_codigo.map(x=>`<tr><td>${esc(String(x.data).slice(0,10))}</td><td>${esc(x.setor)}</td><td>${esc(x.descricao)}</td><td>${fmt(x.quantidade)} ${esc(x.unidade)}</td><td>${esc(x.colaborador)}</td></tr>`).join('')||'<tr><td colspan="5">Nenhum item</td></tr>'}</tbody></table></div><div class="ui-actions"><button id="ui-relatorio-pdf" class="ui-primary">⬇ Relatório por setor (PDF)</button><button id="ui-relatorio-csv" class="ui-light">⬇ Detalhado por setor (Excel/CSV)</button><button id="ui-exportar" class="ui-light">Exportar CSV para GZ</button><button id="ui-exportar-sem" class="ui-light">Exportar itens sem código</button>${!filtroSetor&&r.status==='ABERTO'?'<button data-status="CONFERIDO" class="ui-light">Marcar como conferido</button>':!filtroSetor&&r.status==='CONFERIDO'?'<button data-status="ABERTO" class="ui-light">Reabrir</button><button data-status="BAIXADO" class="ui-light">Confirmar baixa no GZ</button>':''}</div>`;
