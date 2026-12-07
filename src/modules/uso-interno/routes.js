@@ -5,8 +5,9 @@ const {auth} = require('../../middlewares/auth.middleware');
 const {requireModuleAccess} = require('../../middlewares/module-access.middleware');
 const gz = require('../produtos-gz/produtos-gz.service');
 router.use(auth,requireModuleAccess('almoxarifado'));
-const gerenciaSetores = req => ['administrador_principal','administrador','admin'].includes(String(req.user?.perfil||'').toLowerCase());
-function exigirGerencia(req){ if(!gerenciaSetores(req))fail('Somente administradores podem gerenciar setores.',403); }
+// A rota inteira já exige autenticação e acesso ao módulo Almoxarifado.
+// Qualquer usuário autorizado ao módulo pode gerenciar o catálogo de setores.
+const gerenciaSetores = () => true;
 const nomeSetor=v=>txt(v,120).replace(/\s+/g,' ').trim();
 const txt=(v,max=300)=>String(v??'').trim().slice(0,max);
 function fail(message,status=400){const e=new Error(message);e.status=status;throw e;}
@@ -53,7 +54,7 @@ router.get('/setores',async(req,res)=>{try{
  const r=await pool.query('SELECT id,nome,ativo FROM uso_interno_setores ORDER BY ativo DESC,nome COLLATE "C" ASC');
  res.json({setores:r.rows,pode_gerenciar:gerenciaSetores(req)});
  }catch(e){error(res,e);}});
-router.post('/setores',async(req,res)=>{try{exigirGerencia(req);
+router.post('/setores',async(req,res)=>{try{
  const nome=nomeSetor(req.body?.nome);if(nome.length<2)fail('Informe um nome de setor com ao menos 2 caracteres.');
  const r=await transacao(async c=>{
   const found=await c.query('SELECT id,ativo FROM uso_interno_setores WHERE lower(nome)=lower($1) FOR UPDATE',[nome]);
@@ -61,7 +62,7 @@ router.post('/setores',async(req,res)=>{try{exigirGerencia(req);
   return (await c.query('INSERT INTO uso_interno_setores(nome) VALUES($1) RETURNING *',[nome])).rows[0];
  });res.status(201).json(r);
  }catch(e){if(e.code==='23505')e=Object.assign(new Error('Já existe um setor com esse nome.'),{status:409});error(res,e);}});
-router.put('/setores/:id',async(req,res)=>{try{exigirGerencia(req);
+router.put('/setores/:id',async(req,res)=>{try{
  const id=Number(req.params.id);if(!Number.isSafeInteger(id)||id<1)fail('Setor inválido.');
  const nome=nomeSetor(req.body?.nome);if(nome.length<2)fail('Informe um nome válido.');
  const ativo=req.body?.ativo;if(typeof ativo!=='boolean')fail('Informe a situação do setor.');
