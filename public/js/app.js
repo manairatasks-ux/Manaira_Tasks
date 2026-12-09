@@ -4064,7 +4064,7 @@ function nomeMesCurto(date) {
   return nome.charAt(0).toUpperCase() + nome.slice(1);
 }
 
-function montarMesesVendasGz(movimentos) {
+function montarMesesVendasGz(movimentos, mensais = []) {
   const hoje = new Date();
   const meses = [];
   for (let i = 11; i >= 0; i--) {
@@ -4107,6 +4107,13 @@ function montarMesesVendasGz(movimentos) {
     mes.diasComDados.add(`${ano}-${String(mesNum).padStart(2, '0')}-${String(dia).padStart(2, '0')}`);
   }
 
+  // Prioridade: consolidado mensal em meses fechados; venda diária nos demais.
+  // Não soma o consolidado com os dias já sincronizados pela API GZ.
+  for (const m of mensais || []) {
+    const competencia=String(m.competencia||'').slice(0,7);
+    const alvo=porChave.get(competencia);
+    if(alvo && !alvo.parcial){alvo.quantidade=Number(m.quantidade_vendida||0);alvo.origem='RELATORIO_GZ';}
+  }
   return meses.map(m => {
     const diasPeriodo = m.parcial
       ? Math.max(1, hoje.getDate())
@@ -4125,8 +4132,8 @@ function variacaoVenda(atual, anterior) {
   return `<span class="prod-gz-var ${classe}">${seta} ${numPt(Math.abs(pct), 1)}%</span>`;
 }
 
-function renderVendasProdutoGz(p, movimentos) {
-  const meses = montarMesesVendasGz(movimentos);
+function renderVendasProdutoGz(p, movimentos, mensais = []) {
+  const meses = montarMesesVendasGz(movimentos, mensais);
   const total = meses.reduce((s, m) => s + m.quantidade, 0);
   const mediaMensal = total / Math.max(1, meses.length);
   const hoje = new Date();
@@ -4192,7 +4199,7 @@ async function abrirAbaVendasProdutoGz() {
       dataMovimento: String(v.data_movimento || '').split('-').reverse().join('-'),
       produto: [{ codigo: String(p.codigo), quantidadeVendida: Number(v.quantidade_vendida || 0) }]
     }));
-    conteudo.innerHTML = renderVendasProdutoGz(p, movimentos);
+    conteudo.innerHTML = renderVendasProdutoGz(p, movimentos, data.mensais || []);
   } catch (err) {
     conteudo.innerHTML = `<div class="prod-gz-empty"><strong>Não foi possível consultar as vendas.</strong><br>${escapeHtml(err.message)}<br><br><small>Confirme se a Ponte GZ permite a rota /movimento-estoque.</small></div>`;
   }
@@ -5253,7 +5260,8 @@ function renderConfig() {
   const panel = $('configPanel');
   const principal = state.usuario?.perfil === 'administrador_principal';
   const adminSync = ['administrador_principal','administrador'].includes(state.usuario?.perfil);
-  const permitidas = principal ? ['usuarios', 'acessos', 'setores', 'hierarquia', 'sincronizacao'] : (adminSync ? ['usuarios', 'acessos', 'hierarquia', 'sincronizacao'] : ['usuarios', 'acessos', 'hierarquia']);
+  const adminVendas = ['administrador_principal','administrador','gerente'].includes(state.usuario?.perfil);
+  const permitidas = principal ? ['usuarios', 'acessos', 'setores', 'hierarquia', 'sincronizacao', 'importar_vendas'] : (adminSync ? ['usuarios', 'acessos', 'hierarquia', 'sincronizacao', 'importar_vendas'] : ['usuarios', 'acessos', 'hierarquia', 'importar_vendas']);
   if (!permitidas.includes(state.configTab)) state.configTab = 'usuarios';
   const tab = state.configTab;
   panel.innerHTML = `
@@ -5267,6 +5275,7 @@ function renderConfig() {
       ${principal ? `<button class="${tab === 'setores' ? 'active' : ''}" onclick="mudarAbaConfig('setores')">🗂️ Setores e proprietários</button>` : ''}
       <button class="${tab === 'hierarquia' ? 'active' : ''}" onclick="mudarAbaConfig('hierarquia')">🛡️ Hierarquia</button>
       ${adminSync ? `<button class="${tab === 'sincronizacao' ? 'active' : ''}" onclick="mudarAbaConfig('sincronizacao')">🔄 Sincronização</button>` : ''}
+      ${adminVendas ? `<button class="${tab === 'importar_vendas' ? 'active' : ''}" onclick="mudarAbaConfig('importar_vendas')">📈 Importar vendas GZ</button>` : ''}
     </div>
     <div id="configConteudo"></div>`;
 
@@ -5274,9 +5283,75 @@ function renderConfig() {
   else if (tab === 'acessos') renderConfigAcessos();
   else if (tab === 'setores') renderConfigSetores();
   else if (tab === 'sincronizacao') renderConfigSincronizacao();
+  else if (tab === 'importar_vendas') renderConfigImportarVendas();
   else renderConfigHierarquia();
 }
 
+
+
+// V74.67 — importação mensal de vendas de produtos (gestão, somente área administrativa).
+let arquivoVendasGz = null;
+let previaVendasGz = null;
+function vendasImportarApi(modo,arquivo,confirmacao='') {
+  const form=new FormData();
+  form.append('arquivo',arquivo);
+  if(confirmacao)form.append('confirmacao',confirmacao);
+  return fetch(`/api/admin/vendas-importacao/${modo}`,{
+    method:'POST',body:form,headers:state.token?{Authorization:`Bearer ${state.token}`}:{}}
+  ).then(async res=>{const d=await res.json().catch(()=>({}));if(!res.ok)throw Error(d.error||'Erro de importação');return d;});
+}
+async function renderConfigImportarVendas(){
+  const el=$('configConteudo');if(!el)return;
+  arquivoVendasGz=null;previaVendasGz=null;
+  el.innerHTML=`<section class="dash-panel wide">
+    <div class="dashboard-toolbar"><div><strong>Importar histórico mensal de vendas — GZ</strong>
+      <span>Somente gerente ou administrador. Importa janeiro–novembro/2026 (loja 1). Dezembro, estoque, custos e média são ignorados.</span></div></div>
+    <div style="display:grid;gap:12px;max-width:820px;margin-top:18px">
+      <div class="prod-gz-inativo-alerta" style="display:block">O código interno identifica o produto. Também salvamos Cód. fornecedor e nome do fornecedor para uso futuro. Reimportações <strong>substituem</strong> a competência, nunca somam novamente.</div>
+      <label for="gzImportArquivo">Relatório Acompanhamento de Desempenho (.xlsx)</label>
+      <input id="gzImportArquivo" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button id="gzImportPrevia" class="primary" type="button">Analisar arquivo</button>
+        <button id="gzImportConfirmar" class="primary" type="button" disabled>Confirmar importação</button>
+      </div>
+      <div id="gzImportResultado" role="status">Selecione o relatório para validar antes de importar.</div>
+    </div>
+  </section><section class="dash-panel wide" style="margin-top:14px">
+    <div class="dashboard-toolbar"><div><strong>Últimas importações</strong><span>Histórico de uploads e responsáveis.</span></div></div>
+    <div id="gzImportHistorico">Carregando...</div>
+  </section>`;
+  const arquivo=$('gzImportArquivo'),pre=$('gzImportPrevia'),conf=$('gzImportConfirmar'),r=$('gzImportResultado');
+  arquivo.onchange=()=>{arquivoVendasGz=arquivo.files?.[0]||null;previaVendasGz=null;conf.disabled=true;r.textContent='Arquivo selecionado. Clique em Analisar arquivo.';};
+  pre.onclick=async()=>{
+    if(!arquivoVendasGz)return alert('Selecione um arquivo .xlsx.');
+    pre.disabled=true;r.textContent='Validando o relatório...';
+    try{previaVendasGz=await vendasImportarApi('previa',arquivoVendasGz);const d=previaVendasGz;
+      r.innerHTML=`<div class="prod-gz-vendas-resumo" style="margin:12px 0">
+        <div class="prod-gz-highlight"><span>Produtos</span><strong>${Number(d.produtos).toLocaleString('pt-BR')}</strong></div>
+        <div class="prod-gz-highlight"><span>Registros/mês</span><strong>${Number(d.registros).toLocaleString('pt-BR')}</strong></div>
+        <div class="prod-gz-highlight"><span>Período</span><strong>Jan–Nov/2026</strong></div>
+        <div class="prod-gz-highlight"><span>Produtos com fornecedor</span><strong>${Number(d.fornecedores).toLocaleString('pt-BR')}</strong></div>
+      </div><p><strong>Totais por mês:</strong> ${(d.totaisMes||[]).map((q,i)=>`${['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov'][i]}: ${Number(q).toLocaleString('pt-BR')}`).join(' · ')}</p><p>Dezembro será ignorado. A importação pode substituir vendas mensais de 2026 já gravadas. Confira antes de confirmar.</p>`;
+      conf.disabled=false;
+    }catch(e){previaVendasGz=null;conf.disabled=true;r.textContent=e.message;}finally{pre.disabled=false;}
+  };
+  conf.onclick=async()=>{
+    if(!previaVendasGz||!arquivoVendasGz)return;
+    if(!confirm('Confirmar importação de janeiro a novembro de 2026? Valores anteriores desses meses serão substituídos por produto.'))return;
+    conf.disabled=true;pre.disabled=true;r.textContent='Gravando os meses no PostgreSQL...';
+    try{const d=await vendasImportarApi('aplicar',arquivoVendasGz,previaVendasGz.hash);
+      r.innerHTML=`<strong>Importação #${Number(d.importacaoId)} concluída.</strong> ${Number(d.produtos).toLocaleString('pt-BR')} produtos e ${Number(d.registros).toLocaleString('pt-BR')} registros mensais gravados. Dezembro não foi importado.`;
+      previaVendasGz=null;await carregarHistoricoVendasGz();
+    }catch(e){r.textContent=`Falha: ${e.message}`;conf.disabled=false;}finally{pre.disabled=false;}
+  };
+  await carregarHistoricoVendasGz();
+}
+async function carregarHistoricoVendasGz(){
+  const el=$('gzImportHistorico');if(!el)return;
+  try{const d=await api('/api/admin/vendas-importacao/historico');
+    el.innerHTML=(d.importacoes||[]).length ? `<div class="almox-table-wrap"><table class="dash-table"><thead><tr><th>Data</th><th>Arquivo</th><th>Produtos</th><th>Registros</th><th>Responsável</th></tr></thead><tbody>${d.importacoes.map(x=>`<tr><td>${escapeHtml(gzFmtDataHora(x.criado_em))}</td><td>${escapeHtml(x.arquivo||'')}</td><td>${Number(x.produtos||0).toLocaleString('pt-BR')}</td><td>${Number(x.registros||0).toLocaleString('pt-BR')}</td><td>${escapeHtml(x.usuario||'-')}</td></tr>`).join('')}</tbody></table></div>` : '<p class="empty">Nenhuma importação registrada.</p>';
+  }catch(e){el.textContent=e.message;}
+}
 
 function gzFmtDataHora(v) {
   if (!v) return '-';

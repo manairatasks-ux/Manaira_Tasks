@@ -475,6 +475,31 @@ CREATE INDEX IF NOT EXISTS idx_tarefas_status_prazo ON tarefas(status, prazo);
 CREATE INDEX IF NOT EXISTS idx_tarefas_atualizado_em ON tarefas(atualizado_em DESC);
 CREATE INDEX IF NOT EXISTS idx_lembretes_criado_por_data ON lembretes_agenda(criado_por, data);
 
+-- V74.67: histórico mensal GZ independente de vendas diárias (não duplicar consumo)
+CREATE TABLE IF NOT EXISTS gz_vendas_importacoes (
+ id BIGSERIAL PRIMARY KEY, tipo TEXT NOT NULL, arquivo TEXT NOT NULL, hash TEXT NOT NULL,
+ ano INTEGER NOT NULL, loja INTEGER NOT NULL DEFAULT 1,
+ usuario_id INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,
+ produtos INTEGER NOT NULL DEFAULT 0, registros INTEGER NOT NULL DEFAULT 0,
+ criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE TABLE IF NOT EXISTS gz_vendas_mensais (
+ loja INTEGER NOT NULL DEFAULT 1, codigo_produto VARCHAR(40) NOT NULL,
+ competencia DATE NOT NULL, quantidade_vendida NUMERIC(18,3) NOT NULL,
+ origem TEXT NOT NULL DEFAULT 'RELATORIO_GZ', importacao_id BIGINT REFERENCES gz_vendas_importacoes(id),
+ atualizado_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+ PRIMARY KEY(loja,codigo_produto,competencia)
+);
+CREATE INDEX IF NOT EXISTS idx_gz_vendas_mensais_mes ON gz_vendas_mensais(competencia);
+CREATE TABLE IF NOT EXISTS gz_produto_fornecedor_importado (
+ loja INTEGER NOT NULL DEFAULT 1, codigo_produto VARCHAR(40) NOT NULL,
+ codigo_ean VARCHAR(40), descricao TEXT,
+ codigo_fornecedor VARCHAR(40), fornecedor TEXT,
+ importacao_id BIGINT REFERENCES gz_vendas_importacoes(id),
+ atualizado_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+ PRIMARY KEY(loja,codigo_produto)
+);
+
 -- V45 - histórico local e sincronização inteligente de vendas GZ
 CREATE TABLE IF NOT EXISTS gz_produtos_monitorados (
   codigo_produto VARCHAR(40) PRIMARY KEY,

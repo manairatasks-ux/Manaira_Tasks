@@ -59,6 +59,7 @@ app.use('/api/manaira-rotas',manairaRotasRoutes);
 app.use('/api/ecommerce-produtividade',ecommerceProdRoutes);
 app.use('/api/rh',rhRoutes);
 app.use('/api/produtos-gz',produtosGzRoutes);
+app.use('/api/admin/vendas-importacao',require('./modules/produtos-gz/vendas-importacao.routes'));
 app.use('/api/cartazes',cartazesRoutes);
 app.use('/api/scanntech',scanntechRoutes);
 app.use('/api/transferencias-avaria',transferenciasAvariaRoutes);
