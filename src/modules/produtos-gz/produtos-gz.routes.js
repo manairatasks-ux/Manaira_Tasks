@@ -17,4 +17,14 @@ router.get('/monitor-sem-vendas', auth, requireModuleAccess('consulta_produtos')
   catch(e) { console.error('[monitor-sem-vendas]', e); res.status(500).json({error:'Não foi possível consultar o monitor de vendas.'}); }
 });
 
+// Inteligência de vendas calculada localmente, sem acessar a Ponte GZ.
+router.get('/monitor-interrupcoes', auth, requireModuleAccess('consulta_produtos'), async (req,res) => {
+  try { res.json(await require('./monitor-interrupcoes').listar(req.query)); }
+  catch(e) { console.error('[monitor-interrupcoes]',e); res.status(500).json({error:'Não foi possível analisar as interrupções de vendas.'}); }
+});
+router.get('/monitor-interrupcoes/detalhe', auth, requireModuleAccess('consulta_produtos'), async (req,res) => {
+  try { res.json(await require('./monitor-interrupcoes').detalhe(req.query)); }
+  catch(e) { res.status(400).json({error:e.message}); }
+});
+
 module.exports = router;

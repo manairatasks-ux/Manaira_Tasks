@@ -1,4 +1,4 @@
-/* Manaíra Board — Monitor sem vendas. Etapa 1: somente consulta. */
+/* Manaíra Board — Monitor de Vendas: visão de interrupções + produtos sem vendas. */
 (function () {
   'use strict';
   const model = { pagina:1, busca:'', minimo:1, estoque:'positivo', saldoMinimo:0, carregando:false };
@@ -6,15 +6,16 @@
   const fmt = x => x ? String(x).slice(0,10).split('-').reverse().join('/') : 'Não identificada no período';
   function template() {
     return `<div class="msv-root">
-      <div class="msv-heading"><div><p class="msv-eyebrow">CONSULTA DE PRODUTOS · INTELIGÊNCIA DE VENDAS</p><h2>Monitor de produtos sem vendas</h2><p>Produtos sem movimentação de venda no período diário importado. Sem conexão adicional à API GZ.</p></div><span class="msv-phase">FASE 1 · SOMENTE LEITURA</span></div>
-      <div class="msv-note"><strong>Como interpretar:</strong> a contagem considera somente dias consecutivos com importação concluída. Se o produto não vendeu em nenhum desses dias, o sistema informa “pelo menos X dias”. O saldo vem do último PDF de posição de estoque importado; não confirma a presença física na prateleira.</div>
+      <div class="msv-heading"><div><p class="msv-eyebrow">CONSULTA DE PRODUTOS · INTELIGÊNCIA DE VENDAS</p><h2>Monitor de Vendas</h2><p>Detecte interrupções inesperadas, quedas bruscas e produtos parados a partir das vendas importadas.</p></div><span class="msv-phase">SOMENTE LEITURA</span></div>
+      <div class="msv-tabs"><button type="button" id="msvTabInterrupcoes" class="active">Interrupções de vendas</button><button type="button" id="msvTabSemVendas">Produtos sem vendas</button></div>
+      <section id="msvInterrupcoes"></section><section id="msvPainelTradicional" style="display:none"><div class="msv-note"><strong>Como interpretar:</strong> a contagem considera somente dias consecutivos com importação concluída. Se o produto não vendeu em nenhum desses dias, o sistema informa “pelo menos X dias”. O saldo vem do último PDF de posição de estoque importado; não confirma a presença física na prateleira.</div>
       <div class="msv-filtros"><label>Buscar produto, código ou fornecedor<input id="msvBusca" placeholder="Código interno, EAN, descrição..." value="${esc(model.busca)}" maxlength="100"></label>
       <label>Tempo mínimo sem vender<select id="msvMinimo"><option value="1">1 dia</option><option value="3">3 dias</option><option value="7">7 dias</option><option value="15">15 dias</option><option value="30">30 dias</option></select></label>
       <label>Situação do estoque<select id="msvEstoque"><option value="positivo">Somente estoque positivo</option><option value="todos">Todos os saldos</option><option value="zerado">Saldo zerado</option><option value="negativo">Saldo negativo</option><option value="sem_dados">Sem posição importada</option></select></label>
       <label>Saldo mínimo (positivo)<input id="msvSaldoMinimo" type="number" step="0.001" min="0" value="0"></label>
       <button class="primary" id="msvFiltrar">Pesquisar</button><button id="msvAtualizar">↻ Atualizar</button></div>
       <div id="msvResumo" class="msv-resumo"></div><div id="msvLista"></div>
-      <div class="msv-futuro"><strong>Preparado para as próximas etapas:</strong> confirmação da presença na prateleira ou depósito, verificações por colaboradores, responsáveis, prazos e histórico de ações. Essas funções ainda não estão ativas.</div>
+      <div class="msv-futuro"><strong>Preparado para as próximas etapas:</strong> confirmação da presença na prateleira ou depósito, verificações por colaboradores, responsáveis, prazos e histórico de ações. Essas funções ainda não estão ativas.</div></section>
     </div>`;
   }
   async function buscar() {
@@ -41,8 +42,8 @@
   window.abrirMonitorSemVendas=function () {
     if (typeof exigirModulo==='function' && !exigirModulo('consulta_produtos','Consulta de Produtos')) return;
     setModule('produtos-gz'); setView('produtos-gz'); atualizarMenuProdutosGz('monitor');
-    document.getElementById('setorTitulo').textContent='Monitor de produtos sem vendas';
-    document.getElementById('setorDescricao').textContent='Identifique produtos sem vendas nos dias importados pelo GZ.';
+    document.getElementById('setorTitulo').textContent='Monitor de Vendas';
+    document.getElementById('setorDescricao').textContent='Interrupções, quedas acentuadas e itens sem vender com estoque positivo.';
     boardNavigate('#monitor-sem-vendas');
     const panel=document.getElementById('produtosGzPanel');
     panel.innerHTML=template();
@@ -50,6 +51,16 @@
     document.getElementById('msvFiltrar').onclick=()=>{model.pagina=1;model.busca=document.getElementById('msvBusca').value.trim();model.minimo=Number(document.getElementById('msvMinimo').value);model.estoque=document.getElementById('msvEstoque').value;model.saldoMinimo=Number(document.getElementById('msvSaldoMinimo').value)||0;buscar();};
     document.getElementById('msvBusca').onkeydown=e=>{if(e.key==='Enter')document.getElementById('msvFiltrar').click();};
     document.getElementById('msvAtualizar').onclick=()=>{model.pagina=1;buscar();};
-    buscar();
+    const mudar=(aba)=>{
+      const antiga=aba==='antiga';
+      document.getElementById('msvPainelTradicional').style.display=antiga?'':'none';
+      document.getElementById('msvInterrupcoes').style.display=antiga?'none':'';
+      document.getElementById('msvTabInterrupcoes').classList.toggle('active',!antiga);
+      document.getElementById('msvTabSemVendas').classList.toggle('active',antiga);
+      if(antiga) buscar(); else window.msvCarregarInterrupcoes?.();
+    };
+    document.getElementById('msvTabInterrupcoes').onclick=()=>mudar('nova');
+    document.getElementById('msvTabSemVendas').onclick=()=>mudar('antiga');
+    mudar('nova');
   };
 })();
