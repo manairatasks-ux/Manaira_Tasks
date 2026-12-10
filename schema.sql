@@ -779,3 +779,23 @@ CREATE TABLE IF NOT EXISTS gz_vendas_diarias_arquivos (
  quantidade_total NUMERIC(20,3) NOT NULL DEFAULT 0, valor_total NUMERIC(20,2) NOT NULL DEFAULT 0,
  importado_em TIMESTAMPTZ NOT NULL DEFAULT NOW(), UNIQUE(loja,data_movimento)
 );
+
+
+-- V74.75: fotografia de estoque importada manualmente, independente da Ponte GZ.
+CREATE TABLE IF NOT EXISTS gz_estoque_importacoes (
+ id BIGSERIAL PRIMARY KEY, loja INTEGER NOT NULL DEFAULT 1,
+ data_saldo DATE NOT NULL, arquivo TEXT NOT NULL, hash CHAR(64) NOT NULL,
+ produtos INTEGER NOT NULL, positivos INTEGER NOT NULL, zerados INTEGER NOT NULL, negativos INTEGER NOT NULL,
+ usuario_id INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,
+ importado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_gz_estoque_importacoes_data ON gz_estoque_importacoes(loja,data_saldo DESC,id DESC);
+CREATE TABLE IF NOT EXISTS gz_estoque_atual (
+ loja INTEGER NOT NULL DEFAULT 1, codigo_produto VARCHAR(40) NOT NULL,
+ descricao TEXT, unidade VARCHAR(12), ncm VARCHAR(12),
+ saldo NUMERIC(20,3) NOT NULL, codigo_fornecedor VARCHAR(40), fornecedor TEXT,
+ data_saldo DATE NOT NULL, importacao_id BIGINT NOT NULL REFERENCES gz_estoque_importacoes(id),
+ atualizado_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+ PRIMARY KEY(loja,codigo_produto)
+);
+CREATE INDEX IF NOT EXISTS idx_gz_estoque_atual_saldo ON gz_estoque_atual(loja,saldo) WHERE saldo>0;

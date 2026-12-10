@@ -5369,10 +5369,18 @@ async function renderConfigImportarVendas(){
       <div id="gzPdfResultado">Selecione um PDF pesquisável do relatório analítico.</div>
     </div>
   </section><section class="dash-panel wide" style="margin-top:14px">
+    <div class="dashboard-toolbar"><div><strong>Atualizar posição de estoque — PDF do GZ</strong><span>Importe o relatório analítico de posição do estoque (loja 1, até 40 MB). O novo saldo substitui a posição anterior, sem alterar as vendas ou a Ponte.</span></div></div>
+    <div style="display:grid;gap:10px;max-width:850px;margin-top:14px">
+      <label for="gzEstoqueArquivo">Posição do estoque (.pdf, até 40 MB)</label><input id="gzEstoqueArquivo" type="file" accept=".pdf,application/pdf">
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button id="gzEstoquePrevia" type="button" class="primary">Analisar estoque</button><button id="gzEstoqueAplicar" type="button" class="primary" disabled>Atualizar posição de estoque</button></div>
+      <div id="gzEstoqueResultado" role="status">Selecione um relatório de posição do estoque.</div>
+    </div>
+  </section><section class="dash-panel wide" style="margin-top:14px">
     <div class="dashboard-toolbar"><div><strong>Últimas importações</strong><span>Histórico de uploads e responsáveis.</span></div></div>
     <div id="gzImportHistorico">Carregando...</div>
   </section><section class="dash-panel wide" style="margin-top:14px"><div class="dashboard-toolbar"><div><strong>Vendas diárias — Ponte e PDF</strong><span>CSV da rede e relatórios PDF importados; dados diários separados do consolidado mensal.</span></div><button id="gzDiariasRefresh" class="primary" type="button">Atualizar</button></div><div id="gzVendasDiariasLog">Consultando...</div></section>`;
   configurarImportadorPdfGz();
+  configurarImportadorEstoqueGz();
   $('gzDiariasRefresh').onclick=carregarVendasDiariasPonte;
   carregarVendasDiariasPonte();
   const arquivo=$('gzImportArquivo'),pre=$('gzImportPrevia'),conf=$('gzImportConfirmar'),r=$('gzImportResultado');
@@ -5402,6 +5410,30 @@ async function renderConfigImportarVendas(){
   await carregarHistoricoVendasGz();
 }
 // V74.70 — seleção explícita de dias do PDF, com bloqueio de períodos já importados.
+function configurarImportadorEstoqueGz(){
+  const file=$('gzEstoqueArquivo'),pre=$('gzEstoquePrevia'),aplicar=$('gzEstoqueAplicar'),out=$('gzEstoqueResultado');
+  if(!file||!pre||!aplicar)return;
+  let hash=null;
+  file.onchange=()=>{hash=null;aplicar.disabled=true;out.textContent='Arquivo selecionado. Clique em Analisar estoque.';};
+  const enviar=async modo=>{
+    const f=file.files?.[0];if(!f)throw Error('Selecione um PDF de estoque.');
+    const form=new FormData();form.append('arquivo',f);if(modo==='aplicar')form.append('confirmacao',hash);
+    const r=await fetch('/api/admin/estoque-importacao/'+modo,{method:'POST',body:form,headers:state.token?{Authorization:'Bearer '+state.token}:{}});
+    const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Erro na importação.');return d;
+  };
+  pre.onclick=async()=>{pre.disabled=true;aplicar.disabled=true;out.textContent='Lendo o relatório de estoque...';
+    try{const d=await enviar('previa');hash=d.hash;
+      out.innerHTML=`<p><strong>Posição em ${escapeHtml(d.dataSaldo)} · ${Number(d.paginas)} páginas</strong></p><p><b>${Number(d.produtos).toLocaleString('pt-BR')}</b> produtos · <b>${Number(d.positivos).toLocaleString('pt-BR')}</b> positivos · <b>${Number(d.zerados).toLocaleString('pt-BR')}</b> zerados · <b>${Number(d.negativos).toLocaleString('pt-BR')}</b> negativos.</p><p>Posição anterior: ${d.ultima?escapeHtml(String(d.ultima.data_saldo)):'Não importada'}.</p><p><strong>Importante:</strong> os saldos são uma fotografia da data do PDF, não estoques em tempo real.</p>`;
+      aplicar.disabled=false;
+    }catch(e){out.textContent=e.message;}finally{pre.disabled=false;}
+  };
+  aplicar.onclick=async()=>{if(!hash)return;if(!confirm('Confirmar atualização da posição do estoque? Esta operação substitui todos os saldos anteriormente importados.'))return;
+    aplicar.disabled=true;pre.disabled=true;out.textContent='Gravando nova posição de estoque...';
+    try{const d=await enviar('aplicar');out.innerHTML=`<p><strong>✓ Posição de ${escapeHtml(d.dataSaldo)} atualizada.</strong> ${Number(d.produtos).toLocaleString('pt-BR')} produtos gravados. O Monitor sem Vendas já pode utilizar os saldos.</p>`;hash=null;}
+    catch(e){out.textContent=e.message;aplicar.disabled=false;}finally{pre.disabled=false;}
+  };
+}
+
 function configurarImportadorPdfGz(){
   const file=$('gzPdfArquivo'),pre=$('gzPdfPrevia'),botao=$('gzPdfAplicar'),out=$('gzPdfResultado');
   if(!file||!pre||!botao||!out)return;
