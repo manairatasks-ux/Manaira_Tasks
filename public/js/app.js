@@ -5361,7 +5361,7 @@ async function renderConfigImportarVendas(){
   </section><section class="dash-panel wide" style="margin-top:14px">
     <div class="dashboard-toolbar"><div><strong>Completar vendas diárias — relatório analítico PDF do GZ</strong><span>Selecione os dias que faltam. Datas já recebidas da Ponte ficam protegidas. Não duplica o histórico mensal.</span></div></div>
     <div style="display:grid;gap:10px;max-width:850px;margin-top:14px">
-      <label for="gzPdfArquivo">Relatório de vendas diária — Analítico (.pdf, até 15 MB)</label>
+      <label for="gzPdfArquivo">Relatório de vendas diária — Analítico (.pdf, até 40 MB)</label>
       <input id="gzPdfArquivo" type="file" accept="application/pdf,.pdf">
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button id="gzPdfPrevia" type="button" class="primary">Analisar PDF</button><button id="gzPdfAplicar" type="button" class="primary" disabled>Importar dias selecionados</button></div>
       <div id="gzPdfResultado">Selecione um PDF pesquisável do relatório analítico.</div>

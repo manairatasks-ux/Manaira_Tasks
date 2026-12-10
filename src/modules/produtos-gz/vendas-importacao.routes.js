@@ -13,11 +13,12 @@ router.use(auth,requireModuleAccess('administracao'),gerente);
 
 // V74.70 — PDF analítico por produto/dia: prévia e preenchimento de lacunas.
 const vendasPdf=require('./vendas-pdf-gz');
-const uploadPdf=multer({storage:multer.memoryStorage(),limits:{fileSize:15*1024*1024,files:1}}).single('arquivo');
+const PDF_MAX_BYTES=40*1024*1024;
+const uploadPdf=multer({storage:multer.memoryStorage(),limits:{fileSize:PDF_MAX_BYTES,files:1}}).single('arquivo');
 // Evita extrair repetidamente PDFs extensos entre prévia e confirmação.
 const pdfCache=new Map();
 router.post('/pdf/:modo',(req,res)=>uploadPdf(req,res,async(err)=>{
-  if(err)return res.status(400).json({error:err.message});
+  if(err)return res.status(400).json({error:err.code==='LIMIT_FILE_SIZE'?'PDF excede o limite de 40 MB. Gere um relatório menor ou divida por período.':err.message});
   if(!['previa','aplicar'].includes(req.params.modo))return res.status(404).json({error:'Operação inválida.'});
   if(!req.file||!(/\.pdf$/i.test(req.file.originalname)))return res.status(400).json({error:'Envie o relatório analítico em PDF.'});
   try{
