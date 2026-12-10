@@ -3929,7 +3929,7 @@ function renderProdutosGz() {
       </section>
       <div class="prod-gz-tabs">
         <button class="prod-gz-tab active" id="prodGzTabResumo" type="button">Resumo</button>
-        ${state.usuario?.perfil === 'administrador_principal' ? '<button class="prod-gz-tab" id="prodGzTabVendas" type="button">Vendas</button>' : ''}
+        <button class="prod-gz-tab" id="prodGzTabVendas" type="button">Vendas</button>
         <button class="prod-gz-tab disabled" type="button" title="Em desenvolvimento">Movimentações · em desenvolvimento</button>
       </div>
       <div id="prodGzConteudo">${atual ? produtoGzCard(atual) : '<div class="prod-gz-empty">Pesquise um produto para visualizar as informações.</div>'}</div>
@@ -4132,7 +4132,7 @@ function variacaoVenda(atual, anterior) {
   return `<span class="prod-gz-var ${classe}">${seta} ${numPt(Math.abs(pct), 1)}%</span>`;
 }
 
-function renderVendasProdutoGz(p, movimentos, mensais = []) {
+function renderVendasProdutoGz(p, movimentos, mensais = [], diasImportados = []) {
   const meses = montarMesesVendasGz(movimentos, mensais);
   const total = meses.reduce((s, m) => s + m.quantidade, 0);
   const mediaMensal = total / Math.max(1, meses.length);
@@ -4158,27 +4158,69 @@ function renderVendasProdutoGz(p, movimentos, mensais = []) {
       <div class="prod-gz-highlight"><span>Média diária</span><strong>${numPt(mediaDia, 2)}</strong></div>
       <div class="prod-gz-highlight"><span>Estoque atual</span><strong>${numPt(p.quantidadeEstoque)} ${escapeHtml(p.unidade || '')}</strong></div>
     </div>
+    <p class="prod-gz-vendas-hint">Clique em uma barra do gráfico para visualizar as vendas dia a dia.</p>
     <div class="prod-gz-vendas-chart" aria-label="Gráfico de vendas mensais">
-      ${meses.map(m => `<div class="prod-gz-vendas-bar-wrap" title="${nomeMesCurto(m.data)}: ${numPt(m.quantidade)}">
+      ${meses.map(m => `<button type="button" class="prod-gz-vendas-bar-wrap prod-gz-vendas-mes-botao" aria-label="Ver vendas diárias de ${nomeMesCurto(m.data)}" title="Ver vendas diárias de ${nomeMesCurto(m.data)}" onclick="abrirDetalheDiarioProdutoGz('${m.chave}')">
         <div class="prod-gz-vendas-bar-value">${numPt(m.quantidade)}</div>
         <div class="prod-gz-vendas-bar-track"><div class="prod-gz-vendas-bar" style="height:${Math.max(m.quantidade > 0 ? 5 : 0, (m.quantidade / max) * 100)}%"></div></div>
         <div class="prod-gz-vendas-bar-label">${nomeMesCurto(m.data)}${m.parcial ? '*' : ''}</div>
-      </div>`).join('')}
+      </button>`).join('')}
     </div>
-    <div class="prod-gz-vendas-table-wrap">
-      <table class="prod-gz-vendas-table">
-        <thead><tr><th>Mês</th><th>Qtd. vendida</th><th>Média/dia</th><th>Variação</th></tr></thead>
-        <tbody>${meses.map((m, i) => `<tr>
-          <td><strong>${nomeMesCurto(m.data)}${m.parcial ? ' *' : ''}</strong></td>
-          <td>${numPt(m.quantidade)}</td>
-          <td>${numPt(m.mediaDia, 2)}</td>
-          <td>${i ? variacaoVenda(m.quantidade, meses[i - 1].quantidade) : '<span class="prod-gz-var neutra">—</span>'}</td>
-        </tr>`).join('')}</tbody>
-      </table>
-    </div>
+    <div id="prodGzDetalheDiario" class="prod-gz-diario-painel" hidden></div>
     ${atual?.parcial ? '<div class="prod-gz-vendas-note">* O mês atual está em andamento. A quantidade e a média consideram os dias transcorridos até hoje.</div>' : ''}
   </section>`;
 }
+
+// V74.71 — Consulta diária sob demanda, usando somente registros já recebidos.
+// Um dia sem arquivo é diferente de um dia com arquivo e zero vendas para este produto.
+window.abrirDetalheDiarioProdutoGz = function (competencia) {
+  const painel = $('prodGzDetalheDiario');
+  if (!painel || !/^\d{4}-(0[1-9]|1[0-2])$/.test(String(competencia))) return;
+  const atual = painel.dataset.competencia;
+  if (!painel.hidden && atual === competencia) {
+    painel.hidden = true;
+    painel.dataset.competencia = '';
+    document.querySelectorAll('.prod-gz-vendas-mes-botao').forEach(el => el.classList.remove('selecionado'));
+    return;
+  }
+  const dados = state.produtoGzVendas || {};
+  const registros = new Map();
+  for (const venda of (dados.vendas || [])) {
+    const dia = String(venda.data_movimento || '').slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dia) || dia.slice(0,7) !== competencia) continue;
+    registros.set(dia, (registros.get(dia) || 0) + Number(venda.quantidade_vendida || 0));
+  }
+  const diasCobertos = new Set((dados.diasImportados || []).map(x => String(x.data || x).slice(0,10)));
+  const [ano, mes] = competencia.split('-').map(Number);
+  const quantidadeDias = new Date(ano, mes, 0).getDate();
+  const hoje = new Date();
+  const hojeChave = mesChaveData(hoje) + '-' + String(hoje.getDate()).padStart(2,'0');
+  const linhas = [];
+  let total = 0, comDados = 0, diasSemVenda = 0, diasPendentes = 0;
+  for (let dia = 1; dia <= quantidadeDias; dia++) {
+    const chave = competencia + '-' + String(dia).padStart(2,'0');
+    if (chave > hojeChave) continue;
+    const temRegistro = registros.has(chave);
+    const importado = diasCobertos.has(chave) || temRegistro;
+    const qtd = registros.get(chave) || 0;
+    const status = importado ? (qtd === 0 ? 'Sem venda' : 'Importado') : 'Sem dados importados';
+    if (importado) { comDados++; total += qtd; if (qtd === 0) diasSemVenda++; }
+    else diasPendentes++;
+    linhas.push(`<tr><td>${String(dia).padStart(2,'0')}/${String(mes).padStart(2,'0')}/${ano}</td><td class="prod-gz-diario-qtd">${importado ? numPt(qtd,3) : '—'}</td><td><span class="prod-gz-diario-status ${importado ? (qtd === 0 ? 'zero' : 'ok') : 'pendente'}">${status}</span></td></tr>`);
+  }
+  const titulo = new Date(ano, mes-1, 1).toLocaleDateString('pt-BR',{month:'long',year:'numeric'});
+  const consolidado = (dados.mensais || []).find(x => String(x.competencia || '').slice(0,7) === competencia);
+  painel.dataset.competencia = competencia;
+  painel.hidden = false;
+  painel.innerHTML = `<div class="prod-gz-diario-head"><div><h4>Vendas diárias — ${escapeHtml(titulo)}</h4><p>${comDados} dia(s) importado(s) · ${diasSemVenda} sem venda · ${diasPendentes} sem dados</p></div><button type="button" class="btn btn-sm" onclick="abrirDetalheDiarioProdutoGz('${competencia}')">Fechar ×</button></div>
+    <div class="prod-gz-diario-summary"><div><span>Total dos dias importados</span><strong>${numPt(total,3)}</strong></div>${consolidado ? `<div><span>Consolidado mensal GZ</span><strong>${numPt(Number(consolidado.quantidade_vendida || 0),3)}</strong></div>` : ''}</div>
+    ${consolidado ? '<p class="prod-gz-diario-alerta">O total diário pode estar incompleto. O consolidado mensal é mantido separadamente; as duas fontes não são somadas.</p>' : ''}
+    <div class="prod-gz-diario-tabela-wrap"><table class="prod-gz-vendas-table"><thead><tr><th>Dia</th><th>Quantidade vendida</th><th>Situação</th></tr></thead><tbody>${linhas.join('')}</tbody></table></div>
+    <p class="prod-gz-vendas-note">“Sem dados importados” não significa venda zero. Dias com arquivo recebido e sem registro do produto aparecem como “Sem venda”.</p>`;
+  document.querySelectorAll('.prod-gz-vendas-mes-botao').forEach(el => el.classList.remove('selecionado'));
+  document.querySelectorAll('.prod-gz-vendas-mes-botao').forEach(el => { if (el.getAttribute('onclick')?.includes(competencia)) el.classList.add('selecionado'); });
+  painel.scrollIntoView({behavior:'smooth',block:'nearest'});
+};
 
 async function abrirAbaVendasProdutoGz() {
   const conteudo = $('prodGzConteudo');
@@ -4190,7 +4232,7 @@ async function abrirAbaVendasProdutoGz() {
     return;
   }
 
-  conteudo.innerHTML = '<div class="prod-gz-loading">Consultando vendas dos últimos 12 meses na GZ...</div>';
+  conteudo.innerHTML = '<div class="prod-gz-loading">Carregando vendas do histórico do Manaíra Board...</div>';
   try {
     const params = new URLSearchParams({ codigoProduto: String(p.codigo) });
     const data = await api(`/api/produtos-gz/vendas?${params.toString()}`);
@@ -4199,9 +4241,9 @@ async function abrirAbaVendasProdutoGz() {
       dataMovimento: String(v.data_movimento || '').split('-').reverse().join('-'),
       produto: [{ codigo: String(p.codigo), quantidadeVendida: Number(v.quantidade_vendida || 0) }]
     }));
-    conteudo.innerHTML = renderVendasProdutoGz(p, movimentos, data.mensais || []);
+    conteudo.innerHTML = renderVendasProdutoGz(p, movimentos, data.mensais || [], data.diasImportados || []);
   } catch (err) {
-    conteudo.innerHTML = `<div class="prod-gz-empty"><strong>Não foi possível consultar as vendas.</strong><br>${escapeHtml(err.message)}<br><br><small>Confirme se a Ponte GZ permite a rota /movimento-estoque.</small></div>`;
+    conteudo.innerHTML = `<div class="prod-gz-empty"><strong>Não foi possível consultar as vendas.</strong><br>${escapeHtml(err.message)}</div>`;
   }
 }
 

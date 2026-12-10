@@ -5189,3 +5189,30 @@ td:last-child {
 .almox-variant-actions{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap}
 .almox-deactivate-btn{font-size:12px;padding:4px 8px;color:#a43b32;border:1px solid #e4b9b5;background:#fff7f6;border-radius:6px;cursor:pointer}
 .almox-deactivate-btn:hover{background:#fce9e6}
+
+/* V74.71 — Detalhamento diário dos meses na Consulta de Produtos */
+.prod-gz-vendas-hint {font-size:13px;color:var(--muted,#667085);margin:4px 0 12px}
+.prod-gz-vendas-mes-botao {background:transparent;border:1px solid transparent;border-radius:10px;padding:3px;cursor:pointer;font:inherit;color:inherit;appearance:none}
+.prod-gz-vendas-mes-botao:hover,.prod-gz-vendas-mes-botao:focus-visible,.prod-gz-vendas-mes-botao.selecionado {background:rgba(14,105,210,.08);border-color:var(--primary,#0b5ed7);outline:none}
+.prod-gz-vendas-mes-linha {cursor:pointer}
+.prod-gz-vendas-mes-linha:hover,.prod-gz-vendas-mes-linha.selecionado {background:rgba(14,105,210,.08)}
+.prod-gz-vendas-mes-linha:focus-visible {outline:2px solid var(--primary,#0b5ed7)}
+.prod-gz-diario-link {font-size:11px;color:var(--primary,#0b5ed7);margin-left:6px}
+.prod-gz-diario-painel {margin-top:18px;border:1px solid var(--border,#e5e7eb);border-radius:14px;padding:16px;background:var(--card,#fff)}
+.prod-gz-diario-painel[hidden] {display:none!important}
+.prod-gz-diario-head {display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap}
+.prod-gz-diario-head h4 {font-size:17px;margin:0 0 5px;text-transform:capitalize}
+.prod-gz-diario-head p {font-size:12px;color:var(--muted,#667085);margin:0 0 14px}
+.prod-gz-diario-head button {border:1px solid var(--border,#d4dbe3);border-radius:7px;background:transparent;color:inherit;padding:7px 12px;cursor:pointer}
+.prod-gz-diario-summary {display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:12px}
+.prod-gz-diario-summary>div {border:1px solid var(--border,#e5e7eb);border-radius:9px;padding:11px;display:flex;flex-direction:column;gap:4px}
+.prod-gz-diario-summary span {font-size:12px;color:var(--muted,#667085)}
+.prod-gz-diario-summary strong {font-size:19px}
+.prod-gz-diario-alerta {font-size:12px;margin:0 0 12px;color:var(--muted,#667085)}
+.prod-gz-diario-tabela-wrap {max-height:330px;overflow:auto;border:1px solid var(--border,#e5e7eb);border-radius:10px}
+.prod-gz-diario-tabela-wrap .prod-gz-vendas-table {min-width:430px}
+.prod-gz-diario-tabela-wrap .prod-gz-vendas-table th {position:sticky;top:0;background:var(--card,#fff)}
+.prod-gz-diario-qtd {font-weight:700}
+.prod-gz-diario-status {display:inline-block;border-radius:99px;font-size:11px;padding:3px 8px;background:rgba(120,120,120,.12)}
+.prod-gz-diario-status.ok {background:rgba(30,160,95,.12);color:#168350}
+.prod-gz-diario-status.pendente {background:rgba(193,132,32,.12);color:#9d6819}
