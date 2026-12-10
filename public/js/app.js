@@ -217,6 +217,7 @@ function configurarMenuPorPerfil() {
   const pontosExtras = temAcessoModulo('pontos_extras');
   const marketing = temAcessoModulo('marketing');
   const produtosGz = temAcessoModulo('consulta_produtos');
+  const monitorVendas = temAcessoModulo('monitor_vendas');
   const cartazes = temAcessoModulo('cartazes');
 
   $('btnDashboard')?.classList.toggle('hidden', !atividades);
@@ -248,7 +249,10 @@ function configurarMenuPorPerfil() {
   $('cardPontosExtras')?.classList.toggle('hidden', !pontosExtras);
   $('cardMarketing')?.classList.toggle('hidden', !marketing);
   $('cardProdutosGz')?.classList.toggle('hidden', !produtosGz);
-  $('cardMonitorSemVendas')?.classList.toggle('hidden', !produtosGz);
+  $('cardMonitorSemVendas')?.classList.toggle('hidden', !monitorVendas);
+  $('btnProdutosGzConsulta')?.classList.toggle('hidden', !produtosGz);
+  $('btnProdutosGzLote')?.classList.toggle('hidden', !produtosGz);
+  $('btnMonitorSemVendas')?.classList.toggle('hidden', !monitorVendas);
   $('cardCartazes')?.classList.toggle('hidden', !cartazes);
   $('btnGalpaoImportar')?.classList.toggle('hidden', state.usuario?.perfil !== 'administrador_principal');
 }
@@ -5578,6 +5582,39 @@ function renderConfigUsuarios() {
     </section>`;
 }
 
+// V74.81 — Acessos compactos, um usuário por vez, sem alterar a hierarquia.
+let acessoUsuarioExpandido = null;
+function filtrarListaAcessos() {
+  const termo = String(document.getElementById('buscaUsuarioAcessos')?.value || '').trim().toLocaleLowerCase('pt-BR');
+  let visiveis = 0;
+  document.querySelectorAll('[data-access-user]').forEach(row => {
+    const texto = (row.getAttribute('data-access-search') || '').toLocaleLowerCase('pt-BR');
+    const mostrar = !termo || texto.includes(termo);
+    row.classList.toggle('hidden', !mostrar);
+    if (mostrar) visiveis++;
+  });
+  const vazio = document.getElementById('acessosSemResultados');
+  if (vazio) vazio.classList.toggle('hidden', visiveis > 0);
+}
+window.alternarAcessosUsuario = (id) => {
+  const row = document.querySelector(`[data-access-user="${id}"]`);
+  if (!row) return;
+  const abrir = !row.classList.contains('is-open');
+  document.querySelectorAll('[data-access-user]').forEach(el => {
+    el.classList.remove('is-open');
+    el.querySelector('.module-access-details')?.classList.add('hidden');
+    const btn = el.querySelector('[data-access-toggle]');
+    if (btn) { btn.setAttribute('aria-expanded','false'); btn.querySelector('.module-access-chevron').textContent='▾'; }
+  });
+  acessoUsuarioExpandido = abrir ? Number(id) : null;
+  if (abrir) {
+    row.classList.add('is-open');
+    row.querySelector('.module-access-details')?.classList.remove('hidden');
+    const btn = row.querySelector('[data-access-toggle]');
+    if (btn) { btn.setAttribute('aria-expanded','true'); btn.querySelector('.module-access-chevron').textContent='▴'; }
+  }
+};
+
 async function renderConfigAcessos() {
   const conteudo = $('configConteudo');
   if (!conteudo) return;
@@ -5588,24 +5625,31 @@ async function renderConfigAcessos() {
     const usuarios = data.usuarios || [];
     const principalAtual = state.usuario?.perfil === 'administrador_principal';
     const nivel = { colaborador: 1, encarregado: 2, gerente: 3, administrador: 4, administrador_principal: 5 };
-
     conteudo.innerHTML = `
       <div class="dashboard-toolbar">
-        <div><strong>Acessos aos módulos</strong><span>O card só aparece na Central de Módulos quando o usuário possui acesso. O backend também bloqueia acessos diretos sem permissão.</span></div>
+        <div><strong>Acessos aos módulos</strong><span>Selecione um usuário para visualizar ou alterar os módulos liberados. Alterações exigem salvar.</span></div>
       </div>
       <section class="dash-panel wide">
+        <div class="module-access-topbar">
+          <input id="buscaUsuarioAcessos" type="search" placeholder="Buscar usuário por nome, e-mail ou perfil" aria-label="Buscar usuário" autocomplete="off">
+          <span>${usuarios.length} usuário(s)</span>
+        </div>
         <div class="module-access-list">
           ${usuarios.map(u => {
       const protegido = u.administrador_principal || u.perfil === 'administrador_principal';
       const podeEditar = !protegido && (nivel[u.perfil] || 0) < (nivel[state.usuario?.perfil] || 0);
       const acessos = Array.isArray(u.modulos) ? u.modulos : [];
-      return `<article class="module-access-row" data-access-user="${u.id}">
-              <div class="module-access-user">
-                <strong>${escapeHtml(u.nome)}${protegido ? ' <span class="principal-tag">Principal</span>' : ''}</strong>
-                <small>${escapeHtml(perfilLabel(u.perfil))} • ${escapeHtml(u.email)}${u.ativo ? '' : ' • Inativo'}</small>
-              </div>
-              <div class="module-access-options">
-                ${modulos.map(m => {
+      const pesquisa = [u.nome,u.email,perfilLabel(u.perfil)].join(' ');
+      return `<article class="module-access-row${u.ativo ? '' : ' access-inactive'}" data-access-user="${u.id}" data-access-search="${escapeHtml(pesquisa)}">
+              <button type="button" class="module-access-summary" data-access-toggle aria-expanded="false" aria-controls="access-details-${u.id}" onclick="alternarAcessosUsuario(${u.id})">
+                <span class="module-access-user"><strong>${escapeHtml(u.nome)}${protegido ? ' <span class="principal-tag">Principal</span>' : ''}</strong>
+                <small>${escapeHtml(perfilLabel(u.perfil))} • ${escapeHtml(u.email)}${u.ativo ? '' : ' • Inativo'}</small></span>
+                <span class="module-access-count">${protegido ? 'Acesso completo' : `${acessos.length} módulo(s)`}</span>
+                <span class="module-access-chevron" aria-hidden="true">▾</span>
+              </button>
+              <div class="module-access-details hidden" id="access-details-${u.id}">
+                <div class="module-access-options">
+                  ${modulos.map(m => {
         const isAdmin = m.codigo === 'administracao';
         const incompatColab = u.perfil === 'colaborador' && (m.codigo === 'os' || isAdmin);
         const disabled = protegido || !podeEditar || incompatColab || (isAdmin && !principalAtual);
@@ -5613,12 +5657,17 @@ async function renderConfigAcessos() {
         const title = incompatColab ? 'Exige perfil de Encarregado ou superior' : (isAdmin && !principalAtual ? 'Somente o Administrador Principal altera este acesso' : '');
         return `<label class="module-access-check ${disabled ? 'disabled' : ''}" title="${escapeHtml(title || m.descricao || '')}"><input type="checkbox" data-module="${m.codigo}" ${checked ? 'checked' : ''} ${disabled ? 'disabled' : ''}><span><strong>${escapeHtml(m.nome)}</strong></span></label>`;
       }).join('')}
+                </div>
+                <div class="module-access-action">${podeEditar ? `<button class="primary" onclick="salvarAcessosModulos(${u.id})">Salvar acessos</button>` : '<span class="muted">Protegido pela hierarquia</span>'}</div>
               </div>
-              <div class="module-access-action">${podeEditar ? `<button class="primary" onclick="salvarAcessosModulos(${u.id})">Salvar acessos</button>` : '<span class="muted">Protegido pela hierarquia</span>'}</div>
             </article>`;
     }).join('') || '<p class="empty">Nenhum usuário cadastrado.</p>'}
+          <p id="acessosSemResultados" class="empty hidden">Nenhum usuário encontrado.</p>
         </div>
       </section>`;
+    document.getElementById('buscaUsuarioAcessos')?.addEventListener('input', filtrarListaAcessos);
+    // Nenhum usuário é expandido ao abrir a tela.
+    acessoUsuarioExpandido = null;
   } catch (err) {
     conteudo.innerHTML = `<section class="dash-panel wide"><p class="empty">${escapeHtml(err.message)}</p></section>`;
   }
@@ -5632,8 +5681,10 @@ window.salvarAcessosModulos = async (usuarioId) => {
   if (btn) { btn.disabled = true; btn.textContent = 'Salvando...'; }
   try {
     await api(`/api/modulos/usuarios/${usuarioId}`, { method: 'PUT', body: JSON.stringify({ modulos }) });
-    if (btn) btn.textContent = 'Salvo ✓';
-    setTimeout(() => renderConfigAcessos(), 650);
+    if (btn) { btn.textContent = 'Salvo ✓'; btn.disabled = false; }
+    const count = row.querySelector('.module-access-count');
+    if (count) count.textContent = `${modulos.length} módulo(s)`;
+    // Mantém o usuário aberto após salvar, sem perder o contexto da edição.
   } catch (err) {
     alert(err.message);
     if (btn) { btn.disabled = false; btn.textContent = 'Salvar acessos'; }

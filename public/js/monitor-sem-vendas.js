@@ -40,7 +40,7 @@
     finally { model.carregando=false; }
   }
   window.abrirMonitorSemVendas=function () {
-    if (typeof exigirModulo==='function' && !exigirModulo('consulta_produtos','Consulta de Produtos')) return;
+    if (typeof exigirModulo==='function' && !exigirModulo('monitor_vendas','Monitor de Vendas')) return;
     setModule('produtos-gz'); setView('produtos-gz'); atualizarMenuProdutosGz('monitor');
     document.getElementById('setorTitulo').textContent='Monitor de Vendas';
     document.getElementById('setorDescricao').textContent='Interrupções, quedas acentuadas e itens sem vender com estoque positivo.';

@@ -9,7 +9,7 @@ const MS = 86400000;
 const shift = (iso, dias) => new Date(Date.parse(iso + 'T12:00:00Z') + dias * MS).toISOString().slice(0,10);
 const asInt = (v, allowed, fallback) => allowed.includes(Number(v)) ? Number(v) : fallback;
 function preparar(datas, {historico=7, recentes=2}={}) {
-  const base = asInt(historico,[7,14,30],7), atual = asInt(recentes,[2,3],2);
+  const base = asInt(historico,[7,14,30,45,60,90],7), atual = asInt(recentes,[2,3,5,7,14],2);
   const periodo = intervaloConfiavel(datas);
   const suficiente = !!periodo && periodo.dias >= base + atual;
   return {periodo, historico:base, recentes:atual, suficiente,
@@ -42,17 +42,23 @@ async function listar(param={}) {
     FROM gz_vendas_diarias d
     WHERE d.loja=1 AND d.data_movimento BETWEEN $1::date AND $3::date
     GROUP BY d.codigo_produto
+  ), ultima_confiavel AS (
+    SELECT d.codigo_produto, MAX(d.data_movimento) FILTER (WHERE d.quantidade_vendida>0) AS ultima_venda
+    FROM gz_vendas_diarias d
+    WHERE d.loja=1 AND d.data_movimento BETWEEN $12::date AND $3::date
+    GROUP BY d.codigo_produto
   ), medidas AS (
     SELECT e.codigo_produto, COALESCE(NULLIF(f.descricao,''),NULLIF(e.descricao,''),'Produto '||e.codigo_produto) AS descricao,
       COALESCE(NULLIF(f.fornecedor,''),NULLIF(e.fornecedor,''),'') AS fornecedor,
       e.saldo AS saldo_estoque, e.unidade AS unidade_estoque,
-      v.ultima_venda,
+      h.ultima_venda,
       COALESCE(v.qtd_base,0) AS qtd_base,COALESCE(v.qtd_recente,0) AS qtd_recente,
       COALESCE(v.dias_ativos,0) AS dias_ativos,
       COALESCE(v.qtd_base,0)/$4::numeric AS media_anterior,
       COALESCE(v.qtd_recente,0)/$5::numeric AS media_recente,
       COALESCE(v.dias_ativos,0)::numeric/$4::numeric AS frequencia_anterior
     FROM gz_estoque_atual e LEFT JOIN vendas v ON v.codigo_produto=e.codigo_produto
+    LEFT JOIN ultima_confiavel h ON h.codigo_produto=e.codigo_produto
     LEFT JOIN gz_produto_fornecedor_importado f ON f.loja=1 AND f.codigo_produto=e.codigo_produto
     WHERE e.loja=1 AND e.saldo>$6::numeric
   ), classificados AS (
@@ -62,7 +68,7 @@ async function listar(param={}) {
       ELSE 'normal' END AS situacao,
       ROUND(100*(1-media_recente/NULLIF(media_anterior,0)),1) AS queda_percentual,
       ROUND(GREATEST(0,media_anterior-media_recente)*$5::numeric,3) AS diferenca_estimativa,
-      CASE WHEN ultima_venda IS NULL THEN $4::integer+$5::integer ELSE $3::date-ultima_venda END AS dias_sem_venda,
+      CASE WHEN ultima_venda IS NULL THEN ($3::date-$12::date+1) ELSE $3::date-ultima_venda END AS dias_sem_venda,
       (ultima_venda IS NULL) AS sem_venda_no_periodo
     FROM medidas WHERE media_anterior >= $7::numeric AND frequencia_anterior >= $8::numeric
   )
@@ -71,7 +77,7 @@ async function listar(param={}) {
     AND ($10='' OR codigo_produto ILIKE '%'||$10||'%' OR descricao ILIKE '%'||$10||'%' OR fornecedor ILIKE '%'||$10||'%')
   ORDER BY CASE WHEN situacao='interrupcao' THEN 0 ELSE 1 END, diferenca_estimativa DESC, media_anterior DESC, codigo_produto
   LIMIT 25 OFFSET $11`;
-  const params=[ctx.inicio,ctx.corte,ctx.periodo.fim,ctx.historico,ctx.recentes,saldoMinimo,minimoMedia,frequencia,tipo,busca,(pg-1)*25];
+  const params=[ctx.inicio,ctx.corte,ctx.periodo.fim,ctx.historico,ctx.recentes,saldoMinimo,minimoMedia,frequencia,tipo,busca,(pg-1)*25,ctx.periodo.inicio];
   const rows=(await query(sql,params)).rows;
   const total=rows.length?Number(rows[0].total):0;
   return {...base,total,paginas:Math.ceil(total/25),itens:rows.map(({total:_total,...r})=>r),

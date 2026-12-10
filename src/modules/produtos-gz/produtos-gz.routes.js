@@ -12,17 +12,17 @@ router.post('/sincronizacao/parar', auth, syncController.admin, (req,res)=>res.s
 router.get('/sincronizacao/cadastrados', auth, syncController.admin, syncController.cadastrados);
 
 // Monitor sem vendas: consulta local do PostgreSQL, sem chamadas à API GZ.
-router.get('/monitor-sem-vendas', auth, requireModuleAccess('consulta_produtos'), async (req,res) => {
+router.get('/monitor-sem-vendas', auth, requireModuleAccess('monitor_vendas'), async (req,res) => {
   try { res.json(await require('./monitor-sem-vendas').listar(req.query)); }
   catch(e) { console.error('[monitor-sem-vendas]', e); res.status(500).json({error:'Não foi possível consultar o monitor de vendas.'}); }
 });
 
 // Inteligência de vendas calculada localmente, sem acessar a Ponte GZ.
-router.get('/monitor-interrupcoes', auth, requireModuleAccess('consulta_produtos'), async (req,res) => {
+router.get('/monitor-interrupcoes', auth, requireModuleAccess('monitor_vendas'), async (req,res) => {
   try { res.json(await require('./monitor-interrupcoes').listar(req.query)); }
   catch(e) { console.error('[monitor-interrupcoes]',e); res.status(500).json({error:'Não foi possível analisar as interrupções de vendas.'}); }
 });
-router.get('/monitor-interrupcoes/detalhe', auth, requireModuleAccess('consulta_produtos'), async (req,res) => {
+router.get('/monitor-interrupcoes/detalhe', auth, requireModuleAccess('monitor_vendas'), async (req,res) => {
   try { res.json(await require('./monitor-interrupcoes').detalhe(req.query)); }
   catch(e) { res.status(400).json({error:e.message}); }
 });

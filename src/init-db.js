@@ -144,6 +144,7 @@ async function initDb() {
       ('pedidos_galpao', 'Pedidos ao Galpão', 'Sugestões de reposição e guia PDF sem movimentação de estoque.', 55, TRUE),
       ('rh', 'RH', 'Chamados, pedidos e futuras rotinas de Recursos Humanos.', 60, TRUE),
       ('consulta_produtos', 'Consulta de Produtos', 'Consulta mobile de preço, custo, margem e estoque pela API GZ.', 70, TRUE),
+      ('monitor_vendas', 'Monitor de Vendas', 'Produtos sem vendas, interrupções inesperadas e quedas de vendas; consulta local ao PostgreSQL.', 75, TRUE),
       ('cartazes', 'Cartazes', 'Criação rápida e edição de cartazes integrada à API GZ.', 80, TRUE),
       ('recebimento_cpd', 'Recebimento e CPD (legado)', 'Permissão histórica; substituída por módulos separados.', 90, FALSE),
       ('recebimento', 'Recebimento', 'Chegada, conferência de mercadorias e caminhões em tablet.', 91, TRUE),
