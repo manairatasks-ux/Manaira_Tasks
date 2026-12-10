@@ -5317,9 +5317,18 @@ async function renderConfigImportarVendas(){
       <div id="gzImportResultado" role="status">Selecione o relatório para validar antes de importar.</div>
     </div>
   </section><section class="dash-panel wide" style="margin-top:14px">
+    <div class="dashboard-toolbar"><div><strong>Completar vendas diárias — relatório analítico PDF do GZ</strong><span>Selecione os dias que faltam. Datas já recebidas da Ponte ficam protegidas. Não duplica o histórico mensal.</span></div></div>
+    <div style="display:grid;gap:10px;max-width:850px;margin-top:14px">
+      <label for="gzPdfArquivo">Relatório de vendas diária — Analítico (.pdf, até 15 MB)</label>
+      <input id="gzPdfArquivo" type="file" accept="application/pdf,.pdf">
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button id="gzPdfPrevia" type="button" class="primary">Analisar PDF</button><button id="gzPdfAplicar" type="button" class="primary" disabled>Importar dias selecionados</button></div>
+      <div id="gzPdfResultado">Selecione um PDF pesquisável do relatório analítico.</div>
+    </div>
+  </section><section class="dash-panel wide" style="margin-top:14px">
     <div class="dashboard-toolbar"><div><strong>Últimas importações</strong><span>Histórico de uploads e responsáveis.</span></div></div>
     <div id="gzImportHistorico">Carregando...</div>
-  </section><section class="dash-panel wide" style="margin-top:14px"><div class="dashboard-toolbar"><div><strong>Vendas diárias recebidas da Ponte</strong><span>CSV da rede sincronizados automaticamente; dados diários separados do histórico mensal.</span></div><button id="gzDiariasRefresh" class="primary" type="button">Atualizar</button></div><div id="gzVendasDiariasLog">Consultando...</div></section>`;
+  </section><section class="dash-panel wide" style="margin-top:14px"><div class="dashboard-toolbar"><div><strong>Vendas diárias — Ponte e PDF</strong><span>CSV da rede e relatórios PDF importados; dados diários separados do consolidado mensal.</span></div><button id="gzDiariasRefresh" class="primary" type="button">Atualizar</button></div><div id="gzVendasDiariasLog">Consultando...</div></section>`;
+  configurarImportadorPdfGz();
   $('gzDiariasRefresh').onclick=carregarVendasDiariasPonte;
   carregarVendasDiariasPonte();
   const arquivo=$('gzImportArquivo'),pre=$('gzImportPrevia'),conf=$('gzImportConfirmar'),r=$('gzImportResultado');
@@ -5348,6 +5357,43 @@ async function renderConfigImportarVendas(){
   };
   await carregarHistoricoVendasGz();
 }
+// V74.70 — seleção explícita de dias do PDF, com bloqueio de períodos já importados.
+function configurarImportadorPdfGz(){
+  const file=$('gzPdfArquivo'),pre=$('gzPdfPrevia'),botao=$('gzPdfAplicar'),out=$('gzPdfResultado');
+  if(!file||!pre||!botao||!out)return;
+  let hash=null,info=null;
+  file.onchange=()=>{hash=null;info=null;botao.disabled=true;out.textContent='Arquivo selecionado. Clique em Analisar PDF.';};
+  async function enviar(modo,selecionadas=[]){
+    const f=new FormData();f.append('arquivo',file.files[0]);
+    if(modo==='aplicar'){f.append('confirmacao',hash);f.append('datas',JSON.stringify(selecionadas));}
+    const res=await fetch(`/api/admin/vendas-importacao/pdf/${modo}`,{method:'POST',body:f,headers:state.token?{Authorization:`Bearer ${state.token}`}:{}});
+    const d=await res.json().catch(()=>({}));if(!res.ok)throw Error(d.error||'Falha ao processar PDF.');return d;
+  }
+  pre.onclick=async()=>{
+    if(!file.files?.[0])return alert('Selecione um PDF do GZ.');
+    pre.disabled=true;botao.disabled=true;out.textContent='Lendo relatório PDF. Arquivos grandes podem levar algum tempo...';
+    try{
+      info=await enviar('previa');hash=info.hash;
+      const dias=(info.dias||[]);
+      out.innerHTML=`<p><strong>Período informado:</strong> ${escapeHtml(info.periodoInicio)} a ${escapeHtml(info.periodoFim)} · <strong>${Number(info.paginas||0).toLocaleString('pt-BR')} páginas</strong></p>
+      <p><strong>Datas com vendas:</strong> ${dias.length}. Dias sem registros no relatório não são criados artificialmente.</p>
+      <div class="almox-table-wrap"><table class="dash-table"><thead><tr><th>Importar</th><th>Dia</th><th>Produtos</th><th>Qtd. vendida</th><th>Situação</th></tr></thead><tbody>
+      ${dias.map(d=>`<tr><td><input type="checkbox" class="gzPdfDia" value="${escapeHtml(d.data)}" ${d.bloqueado?'disabled':'checked'}></td><td>${escapeHtml(d.data)}</td><td>${Number(d.produtos).toLocaleString('pt-BR')}</td><td>${Number(d.quantidade).toLocaleString('pt-BR',{maximumFractionDigits:3})}</td><td>${d.bloqueado?'Já existente — protegido':'Disponível para importação'}</td></tr>`).join('')}
+      </tbody></table></div><p><strong>Atenção:</strong> para meses com consolidado mensal já importado (por exemplo novembro/2026), os dados diários são mantidos separadamente. A consulta mensal dá prioridade ao consolidado, sem somar as mesmas vendas.</p>`;
+      botao.disabled=!dias.some(d=>!d.bloqueado);
+    }catch(e){hash=null;out.textContent=e.message;}finally{pre.disabled=false;}
+  };
+  botao.onclick=async()=>{
+    if(!hash||!info)return;
+    const datas=Array.from(out.querySelectorAll('.gzPdfDia:checked')).map(x=>x.value);
+    if(!datas.length)return alert('Selecione pelo menos um dia ainda não importado.');
+    if(!confirm(`Importar ${datas.length} dia(s) do PDF? Datas já registradas não serão sobrescritas.`))return;
+    botao.disabled=true;pre.disabled=true;
+    try{const d=await enviar('aplicar',datas);out.innerHTML=`<strong>Importação #${Number(d.importacaoId)} concluída!</strong> ${d.dias} dia(s), ${Number(d.registros).toLocaleString('pt-BR')} produtos/dia. Consulte o histórico para conferir.`;await carregarHistoricoVendasGz();await carregarVendasDiariasPonte();hash=null;}
+    catch(e){out.textContent=`Falha: ${e.message}`;botao.disabled=false;}finally{pre.disabled=false;}
+  };
+}
+
 async function carregarHistoricoVendasGz(){
   const el=$('gzImportHistorico');if(!el)return;
   try{const d=await api('/api/admin/vendas-importacao/historico');
@@ -5434,7 +5480,7 @@ async function renderConfigSincronizacao() {
 async function carregarVendasDiariasPonte() {
   const el=$('gzVendasDiariasLog');if(!el)return;
   try {const d=await api('/api/admin/vendas-importacao/diarias');
-    el.innerHTML=(d.arquivos||[]).length?`<div class="almox-table-wrap"><table class="dash-table"><thead><tr><th>Data das vendas</th><th>CSV</th><th>Produtos</th><th>Quantidade</th><th>Valor</th><th>Recebido no Render</th></tr></thead><tbody>${d.arquivos.map(x=>`<tr><td>${escapeHtml(String(x.data||'').slice(0,10))}</td><td>${escapeHtml(x.arquivo||'')}</td><td>${Number(x.registros||0).toLocaleString('pt-BR')}</td><td>${Number(x.quantidade_total||0).toLocaleString('pt-BR',{maximumFractionDigits:3})}</td><td>${Number(x.valor_total||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}</td><td>${escapeHtml(gzFmtDataHora(x.importado_em))}</td></tr>`).join('')}</tbody></table></div>`:'<p class="empty">Ainda não há arquivos diários recebidos da Ponte. Confira o serviço e as variáveis de ambiente.</p>';
+    el.innerHTML=(d.arquivos||[]).length?`<div class="almox-table-wrap"><table class="dash-table"><thead><tr><th>Data das vendas</th><th>Arquivo / origem</th><th>Produtos</th><th>Quantidade</th><th>Valor</th><th>Recebido no Render</th></tr></thead><tbody>${d.arquivos.map(x=>`<tr><td>${escapeHtml(String(x.data||'').slice(0,10))}</td><td>${escapeHtml(x.arquivo||'')}</td><td>${Number(x.registros||0).toLocaleString('pt-BR')}</td><td>${Number(x.quantidade_total||0).toLocaleString('pt-BR',{maximumFractionDigits:3})}</td><td>${Number(x.valor_total||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}</td><td>${escapeHtml(gzFmtDataHora(x.importado_em))}</td></tr>`).join('')}</tbody></table></div>`:'<p class="empty">Ainda não há arquivos diários recebidos da Ponte. Confira o serviço e as variáveis de ambiente.</p>';
   }catch(e){el.textContent='Falha ao consultar recebimentos diários: '+e.message;}
 }
 
