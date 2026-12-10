@@ -248,6 +248,7 @@ function configurarMenuPorPerfil() {
   $('cardPontosExtras')?.classList.toggle('hidden', !pontosExtras);
   $('cardMarketing')?.classList.toggle('hidden', !marketing);
   $('cardProdutosGz')?.classList.toggle('hidden', !produtosGz);
+  $('cardMonitorSemVendas')?.classList.toggle('hidden', !produtosGz);
   $('cardCartazes')?.classList.toggle('hidden', !cartazes);
   $('btnGalpaoImportar')?.classList.toggle('hidden', state.usuario?.perfil !== 'administrador_principal');
 }
@@ -3866,6 +3867,7 @@ window.abrirGalpao = abrirGalpao;
 function atualizarMenuProdutosGz(modo = 'consulta') {
   $('btnProdutosGzConsulta')?.classList.toggle('active', modo === 'consulta');
   $('btnProdutosGzLote')?.classList.toggle('active', modo === 'lote');
+  $('btnMonitorSemVendas')?.classList.toggle('active', modo === 'monitor');
 }
 
 function entrarProdutosGz() {
@@ -6653,6 +6655,7 @@ $('btnRecebimentoXml')?.addEventListener('click', () => window.abrirRecebimento(
 $('btnRecebimentoCaminhoes')?.addEventListener('click', () => window.abrirRecebimento('caminhoes'));
 $('btnRecebimento')?.addEventListener('click', () => window.abrirRecebimento());
 $('cardProdutosGz').onclick = entrarProdutosGz;
+$('cardMonitorSemVendas')?.addEventListener('click', () => window.abrirMonitorSemVendas?.());
 $('cardCartazes').onclick = () => entrarCartazes('rapido');
 $('btnGalpaoDashboard')?.addEventListener('click', () => abrirGalpao('dashboard'));
 $('btnGalpaoValidades')?.addEventListener('click', () => abrirGalpao('validades'));
@@ -6664,6 +6667,7 @@ $('btnRhTipos')?.addEventListener('click', () => abrirRH('tipos'));
 $('btnRhNovaPublica')?.addEventListener('click', () => window.open('/solicitar-rh.html', '_blank'));
 $('btnProdutosGzConsulta')?.addEventListener('click', entrarProdutosGz);
 $('btnProdutosGzLote')?.addEventListener('click', entrarProdutosGzLote);
+$('btnMonitorSemVendas')?.addEventListener('click', () => window.abrirMonitorSemVendas?.());
 $('btnCartazesRapido')?.addEventListener('click', () => entrarCartazes('rapido'));
 $('btnCartazesFila')?.addEventListener('click', () => entrarCartazes('fila'));
 $('btnCartazesImpressao')?.addEventListener('click', () => entrarCartazes('impressao'));
