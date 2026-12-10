@@ -29,6 +29,8 @@ const mobileRoutes =
 const app=express();
 app.use(cors());
 // Apenas o webhook da Ponte recebe corpo bruto: HMAC precisa dos bytes originais.
+// Integração da Ponte GZ: assinatura HMAC sobre bytes exatos.
+app.use('/api/integracoes/vendas-diarias',express.raw({type:'application/json',limit:'12mb'}),require('./modules/produtos-gz/vendas-diarias-ponte.routes'));
 app.post('/api/recebimento/xml-sync',express.raw({type:'application/json',limit:'5mb'}),require('./modules/recebimento/xml-sync.routes').receberSync);
 app.post('/api/recebimento/xml-sync/inventario',express.raw({type:'application/json',limit:'5mb'}),require('./modules/recebimento/xml-sync.routes').receberInventario);
 app.post('/api/recebimento/xml-sync/parcial',express.raw({type:'application/json',limit:'128kb'}),require('./modules/recebimento/xml-sync.routes').receberParcial);

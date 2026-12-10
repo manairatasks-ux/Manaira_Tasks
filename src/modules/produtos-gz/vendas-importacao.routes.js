@@ -10,6 +10,7 @@ function gerente(req,res,next){
   next();
 }
 router.use(auth,requireModuleAccess('administracao'),gerente);
+router.get('/diarias',async(req,res)=>{try{res.json({arquivos:await require('./vendas-diarias-ponte').historico()});}catch(e){res.status(500).json({error:e.message});}});
 router.get('/historico',async(req,res)=>{try{res.json({importacoes:await imp.listar()});}catch(e){res.status(500).json({error:e.message});}});
 router.post('/:modo', (req,res)=>upload(req,res,async(err)=>{
   if(err)return res.status(400).json({error:err.message});

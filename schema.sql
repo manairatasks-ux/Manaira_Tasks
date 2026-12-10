@@ -771,3 +771,11 @@ ALTER TABLE receb_notas ADD COLUMN IF NOT EXISTS enviado_cpd_em TIMESTAMPTZ;
 ALTER TABLE receb_notas ADD COLUMN IF NOT EXISTS enviado_cpd_por INTEGER REFERENCES usuarios(id);
 ALTER TABLE receb_notas ADD COLUMN IF NOT EXISTS devolucao_cpd_motivo TEXT;
 CREATE INDEX IF NOT EXISTS ix_receb_notas_enviado_cpd ON receb_notas(enviado_cpd_em) WHERE enviado_cpd_em IS NOT NULL;
+
+-- V74.68: arquivos diários recebidos da Ponte, com controle por data e hash.
+CREATE TABLE IF NOT EXISTS gz_vendas_diarias_arquivos (
+ id BIGSERIAL PRIMARY KEY, loja INTEGER NOT NULL DEFAULT 1, data_movimento DATE NOT NULL,
+ arquivo TEXT NOT NULL, hash CHAR(64) NOT NULL, registros INTEGER NOT NULL,
+ quantidade_total NUMERIC(20,3) NOT NULL DEFAULT 0, valor_total NUMERIC(20,2) NOT NULL DEFAULT 0,
+ importado_em TIMESTAMPTZ NOT NULL DEFAULT NOW(), UNIQUE(loja,data_movimento)
+);

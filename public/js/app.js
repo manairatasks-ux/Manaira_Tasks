@@ -5274,7 +5274,7 @@ function renderConfig() {
       <button class="${tab === 'acessos' ? 'active' : ''}" onclick="mudarAbaConfig('acessos')">🔐 Acessos aos módulos</button>
       ${principal ? `<button class="${tab === 'setores' ? 'active' : ''}" onclick="mudarAbaConfig('setores')">🗂️ Setores e proprietários</button>` : ''}
       <button class="${tab === 'hierarquia' ? 'active' : ''}" onclick="mudarAbaConfig('hierarquia')">🛡️ Hierarquia</button>
-      ${adminSync ? `<button class="${tab === 'sincronizacao' ? 'active' : ''}" onclick="mudarAbaConfig('sincronizacao')">🔄 Sincronização</button>` : ''}
+      ${adminSync ? `<button class="${tab === 'sincronizacao' ? 'active' : ''}" onclick="mudarAbaConfig('sincronizacao')">🔄 Vendas diárias (Ponte)</button>` : ''}
       ${adminVendas ? `<button class="${tab === 'importar_vendas' ? 'active' : ''}" onclick="mudarAbaConfig('importar_vendas')">📈 Importar vendas GZ</button>` : ''}
     </div>
     <div id="configConteudo"></div>`;
@@ -5319,7 +5319,9 @@ async function renderConfigImportarVendas(){
   </section><section class="dash-panel wide" style="margin-top:14px">
     <div class="dashboard-toolbar"><div><strong>Últimas importações</strong><span>Histórico de uploads e responsáveis.</span></div></div>
     <div id="gzImportHistorico">Carregando...</div>
-  </section>`;
+  </section><section class="dash-panel wide" style="margin-top:14px"><div class="dashboard-toolbar"><div><strong>Vendas diárias recebidas da Ponte</strong><span>CSV da rede sincronizados automaticamente; dados diários separados do histórico mensal.</span></div><button id="gzDiariasRefresh" class="primary" type="button">Atualizar</button></div><div id="gzVendasDiariasLog">Consultando...</div></section>`;
+  $('gzDiariasRefresh').onclick=carregarVendasDiariasPonte;
+  carregarVendasDiariasPonte();
   const arquivo=$('gzImportArquivo'),pre=$('gzImportPrevia'),conf=$('gzImportConfirmar'),r=$('gzImportResultado');
   arquivo.onchange=()=>{arquivoVendasGz=arquivo.files?.[0]||null;previaVendasGz=null;conf.disabled=true;r.textContent='Arquivo selecionado. Clique em Analisar arquivo.';};
   pre.onclick=async()=>{
@@ -5422,30 +5424,18 @@ async function pollingConfigSincronizacao(){
   if(state.configTab==='sincronizacao') window._gzSyncRefreshTimer=setTimeout(pollingConfigSincronizacao,3000);
 }
 async function renderConfigSincronizacao() {
-  const conteudo=$('configConteudo');
-  conteudo.innerHTML='<div class="prod-gz-loading">Carregando situação da sincronização...</div>';
-  try{
-    const d=await api('/api/produtos-gz/sincronizacao'), r=d.resumo||{}, c=d.catalogo||{}, prog=d.progresso||{};
-    const emCatalogo=prog.fase==='CATALOGO';
-    const total=Number(emCatalogo ? (prog.total||0) : (prog.total||r.monitorados||0)), indice=Number(prog.indice||0), pct=total?Math.min(100,Math.round(indice/total*100)):0;
-    conteudo.innerHTML=`<div id="gzSyncPainel"><div class="dashboard-toolbar"><div><strong>Sincronização de vendas GZ</strong><span>Consulta sequencial e controlada de todos os produtos ativos. Automática das 00:00 às 07:00 (horário de Fortaleza), retomando pendências nas madrugadas seguintes. O painel acompanha o PostgreSQL sem recarregar a tela.</span></div><div style="display:flex;gap:8px;align-items:center"><button class="danger" id="btnSyncGzParar" style="display:${d.executando?'inline-flex':'none'}">Parar sincronização</button><button class="primary" id="btnSyncGzAgora" ${d.executando?'disabled':''}>${d.executando?'Sincronizando...':'Sincronizar agora'}</button></div></div>
-      <section class="dash-panel wide"><div class="prod-gz-vendas-resumo">
-        <div class="prod-gz-highlight"><span>Produtos ativos</span><strong id="gzMon">${r.monitorados||0}</strong></div><div class="prod-gz-highlight"><span>Em dia</span><strong id="gzDia">${r.em_dia||0}</strong></div><div class="prod-gz-highlight"><span>Pendentes</span><strong id="gzPend">${r.pendentes||0}</strong></div><div class="prod-gz-highlight"><span>Inativos ignorados</span><strong id="gzInat">${r.inativos||0}</strong></div><div class="prod-gz-highlight"><span>Com erro</span><strong id="gzErr">${r.com_erro||0}</strong></div><div class="prod-gz-highlight"><span>Esperado até</span><strong id="gzEsperado">${escapeHtml(d.esperadoAte||'-')}</strong></div>
-      </div></section>
-      <section class="dash-panel wide"><h3>Catálogo GZ</h3><p class="muted">Antes da sincronização, a V55 baixa a fotografia completa do cadastro, usa todos os produtos ativos e ignora os inativos. A primeira carga pode levar várias horas e as pendências são retomadas automaticamente nas madrugadas seguintes.</p><div class="prod-gz-vendas-resumo">
-        <div class="prod-gz-highlight"><span>Total cadastrado</span><strong id="gzCatTotal">${c.total||0}</strong></div><div class="prod-gz-highlight"><span>Ativos</span><strong id="gzCatAtivos">${c.ativos||0}</strong></div><div class="prod-gz-highlight"><span>Inativos</span><strong id="gzCatInativos">${c.inativos||0}</strong></div><div class="prod-gz-highlight"><span>Sem classificação</span><strong id="gzCatDesc">${c.desconhecidos||0}</strong></div><div class="prod-gz-highlight"><span>Cadastrados hoje</span><strong id="gzCatNovos">${c.novos_hoje||0}</strong></div><div class="prod-gz-highlight"><span>Reativados hoje</span><strong id="gzCatReativ">${c.reativados_hoje||0}</strong></div><div class="prod-gz-highlight"><span>Inativados hoje</span><strong id="gzCatInativ">${c.inativados_hoje||0}</strong></div><div class="prod-gz-highlight"><span>Última fotografia</span><strong id="gzCatAtualizado">${escapeHtml(gzFmtDataHora(c.ultima_atualizacao))}</strong></div>
-      </div></section>
-      <section class="dash-panel wide" id="gzAndamento" style="display:${d.executando?'block':'none'}"><h3>Sincronização em andamento</h3><div class="prod-gz-vendas-resumo"><div class="prod-gz-highlight"><span>Fase</span><strong id="gzFase">${prog.fase==='CATALOGO'?'Atualizando catálogo':prog.fase==='VENDAS'?'Sincronizando vendas':'-'}</strong></div><div class="prod-gz-highlight"><span>Progresso</span><strong id="gzProg">${emCatalogo && !total ? 'Baixando catálogo...' : `${indice}/${total} (${pct}%)`}</strong></div><div class="prod-gz-highlight"><span>Item/etapa atual</span><strong id="gzAtual">${escapeHtml(prog.codigo||'-')}</strong></div><div class="prod-gz-highlight"><span>Tempo decorrido</span><strong id="gzTempoAtual">${d.executando?gzDuracao(prog.iniciadoEm,null):'-'}</strong></div><div class="prod-gz-highlight"><span>Intervalo API atual</span><strong id="gzIntervaloAtual">${d.intervaloChamadasMs||500} ms</strong></div></div><div style="height:8px;background:#e8edf5;border-radius:999px;overflow:hidden;margin-top:14px"><div id="gzBarra" style="height:100%;width:${pct}%;background:#2563eb;transition:width .35s ease"></div></div></section>
-      <section class="dash-panel wide"><h3>Produtos cadastrados hoje</h3><p class="muted">Histórico baseado no campo de data de cadastro devolvido pela GZ. Esses registros ficam salvos para relatórios futuros.</p><div style="overflow:auto"><table class="dash-table"><thead><tr><th>Data cadastro</th><th>Código</th><th>EAN</th><th>Descrição</th><th>Situação</th></tr></thead><tbody id="gzCadBody">${gzCadRows(d.cadastradosHoje)}</tbody></table></div></section>
-      <section class="dash-panel wide"><h3>Últimas execuções</h3><table class="dash-table"><thead><tr><th>Início</th><th>Fim</th><th>Duração</th><th>Tipo</th><th>Status</th><th>Processados</th><th>Erros</th><th>Ritmo</th></tr></thead><tbody id="gzExecBody">${gzExecRows(d.execucoes)}</tbody></table></section>
-      <section class="dash-panel wide"><h3>Diagnóstico de desempenho</h3><p class="muted">Ajuda a comparar execuções e identificar se a diferença de ritmo veio da resposta da GZ ou do intervalo de segurança.</p><table class="dash-table"><thead><tr><th>Execução</th><th>Catálogo/produtos</th><th>/movimento</th><th>Média produtos</th><th>Média movimento</th><th>Média API</th><th>Pico API</th><th>200</th><th>204</th><th>429</th><th>5xx</th><th>Retries</th><th>Backoffs</th><th>Espera controlada</th></tr></thead><tbody id="gzDiagBody">${gzDiagRows(d.execucoes)}</tbody></table></section>
-      <section class="dash-panel wide"><h3>Log recente da API</h3><p class="muted">Histórico persistente das chamadas, inclusive depois que o CMD/ngrok deixar de exibi-las.</p><div style="overflow:auto"><table class="dash-table"><thead><tr><th>Horário</th><th>Rota</th><th>Produto</th><th>Data</th><th>HTTP</th><th>Latência</th><th>Tentativa</th><th>Intervalo</th><th>Resultado</th></tr></thead><tbody id="gzApiLogBody">${gzApiLogRows(d.apiLogs)}</tbody></table></div></section>
-      <section class="dash-panel wide"><h3>Últimas ocorrências</h3><table class="dash-table"><thead><tr><th>Produto</th><th>Data</th><th>Tipo</th><th>Ocorrência</th></tr></thead><tbody id="gzOcorrBody">${gzOcorrRows(d.ocorrencias)}</tbody></table></section></div>`;
-    const btn=$('btnSyncGzAgora');
-    if(btn) btn.onclick=async()=>{if(!confirm('Executar a sincronização GZ agora?'))return;btn.disabled=true;btn.textContent='Iniciando...';try{await api('/api/produtos-gz/sincronizacao/executar',{method:'POST'});setTimeout(pollingConfigSincronizacao,500);}catch(e){alert(e.message);btn.disabled=false;btn.textContent='Sincronizar agora';}};
-    const btnParar=$('btnSyncGzParar'); if(btnParar) btnParar.onclick=async()=>{if(!confirm('Parar a sincronização após a requisição atual? O progresso já salvo será preservado.'))return;btnParar.disabled=true;btnParar.textContent='Solicitando parada...';try{await api('/api/produtos-gz/sincronizacao/parar',{method:'POST'});setTimeout(pollingConfigSincronizacao,500);}catch(e){alert(e.message);btnParar.disabled=false;btnParar.textContent='Parar sincronização';}};
-    pollingConfigSincronizacao();
-  }catch(e){conteudo.innerHTML=`<div class="prod-gz-empty"><strong>Falha ao carregar sincronização.</strong><br>${escapeHtml(e.message)}</div>`;}
+  const el=$('configConteudo'); if(!el)return;
+  el.innerHTML=`<section class="dash-panel wide"><div class="dashboard-toolbar"><div><strong>Vendas diárias — Ponte GZ</strong><span>Rotina antiga de consulta de vendas produto a produto desativada. A Ponte lê os CSVs da rede e envia os totais diários ao Render.</span></div><button class="primary" id="gzVendasAtualizar">Atualizar</button></div>
+    <p class="muted">Fonte: \\cpdvh\\VHSISTEMAS\\VENDAS_DO_DIA · Cada arquivo substitui integralmente as vendas da respectiva data. Reenvios iguais são ignorados.</p>
+    <div id="gzVendasDiariasLog">Consultando importações...</div></section>`;
+  $('gzVendasAtualizar').onclick=carregarVendasDiariasPonte;
+  await carregarVendasDiariasPonte();
+}
+async function carregarVendasDiariasPonte() {
+  const el=$('gzVendasDiariasLog');if(!el)return;
+  try {const d=await api('/api/admin/vendas-importacao/diarias');
+    el.innerHTML=(d.arquivos||[]).length?`<div class="almox-table-wrap"><table class="dash-table"><thead><tr><th>Data das vendas</th><th>CSV</th><th>Produtos</th><th>Quantidade</th><th>Valor</th><th>Recebido no Render</th></tr></thead><tbody>${d.arquivos.map(x=>`<tr><td>${escapeHtml(String(x.data||'').slice(0,10))}</td><td>${escapeHtml(x.arquivo||'')}</td><td>${Number(x.registros||0).toLocaleString('pt-BR')}</td><td>${Number(x.quantidade_total||0).toLocaleString('pt-BR',{maximumFractionDigits:3})}</td><td>${Number(x.valor_total||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}</td><td>${escapeHtml(gzFmtDataHora(x.importado_em))}</td></tr>`).join('')}</tbody></table></div>`:'<p class="empty">Ainda não há arquivos diários recebidos da Ponte. Confira o serviço e as variáveis de ambiente.</p>';
+  }catch(e){el.textContent='Falha ao consultar recebimentos diários: '+e.message;}
 }
 
 function renderConfigUsuarios() {
