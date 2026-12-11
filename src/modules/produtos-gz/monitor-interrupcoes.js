@@ -18,7 +18,8 @@ function preparar(datas, {historico=7, recentes=2}={}) {
     necessario:base+atual};
 }
 async function contexto(opcoes={}) {
-  const estoque=(await query('SELECT data_saldo::text AS data_saldo, importado_em FROM gz_estoque_importacoes WHERE loja=1 ORDER BY id DESC LIMIT 1')).rows[0]||null;
+  const estoque=(await query("SELECT MAX(data_saldo)::text AS data_saldo, MAX(atualizado_em) AS importado_em FROM gz_estoque_monitor WHERE loja=1")).rows[0]||null;
+  if(!estoque.data_saldo)return {estoque:null,...preparar([],opcoes)};
   const datas=(await query('SELECT data_movimento::text AS data FROM gz_vendas_diarias_arquivos WHERE loja=1 ORDER BY data_movimento DESC LIMIT 120')).rows.map(r=>r.data);
   return {estoque, ...preparar(datas,opcoes)};
 }
@@ -50,14 +51,14 @@ async function listar(param={}) {
   ), medidas AS (
     SELECT e.codigo_produto, COALESCE(NULLIF(f.descricao,''),NULLIF(e.descricao,''),'Produto '||e.codigo_produto) AS descricao,
       COALESCE(NULLIF(f.fornecedor,''),NULLIF(e.fornecedor,''),'') AS fornecedor,
-      e.saldo AS saldo_estoque, e.unidade AS unidade_estoque,
+      e.saldo AS saldo_estoque, e.unidade AS unidade_estoque, e.data_saldo::text AS data_estoque, e.origem AS origem_estoque,
       h.ultima_venda,
       COALESCE(v.qtd_base,0) AS qtd_base,COALESCE(v.qtd_recente,0) AS qtd_recente,
       COALESCE(v.dias_ativos,0) AS dias_ativos,
       COALESCE(v.qtd_base,0)/$4::numeric AS media_anterior,
       COALESCE(v.qtd_recente,0)/$5::numeric AS media_recente,
       COALESCE(v.dias_ativos,0)::numeric/$4::numeric AS frequencia_anterior
-    FROM gz_estoque_atual e LEFT JOIN vendas v ON v.codigo_produto=e.codigo_produto
+    FROM gz_estoque_monitor e LEFT JOIN vendas v ON v.codigo_produto=e.codigo_produto
     LEFT JOIN ultima_confiavel h ON h.codigo_produto=e.codigo_produto
     LEFT JOIN gz_produto_fornecedor_importado f ON f.loja=1 AND f.codigo_produto=e.codigo_produto
     WHERE e.loja=1 AND e.saldo>$6::numeric
@@ -81,7 +82,7 @@ async function listar(param={}) {
   const rows=(await query(sql,params)).rows;
   const total=rows.length?Number(rows[0].total):0;
   return {...base,total,paginas:Math.ceil(total/25),itens:rows.map(({total:_total,...r})=>r),
-    aviso:`Comparação: ${ctx.historico} dias anteriores contra ${ctx.recentes} dias recentes, todos importados. Estoque referente a ${ctx.estoque.data_saldo}. Uma queda não confirma ruptura nem erro de exposição.`};
+    aviso:`Comparação: ${ctx.historico} dias anteriores contra ${ctx.recentes} dias recentes, todos importados. Estoque misto (PDF + CSV), com saldo mais recente em ${ctx.estoque.data_saldo}; cada produto pode ter data diferente. Uma queda não confirma ruptura nem erro de exposição.`};
 }
 async function detalhe({codigo, historico=7, recentes=2}={}) {
   const c=String(codigo||'').trim();

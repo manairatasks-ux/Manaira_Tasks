@@ -25,7 +25,7 @@ function intervaloConfiavel(datas) {
 async function listar({ busca = '', minimo = 1, pagina = 1, estoque = 'positivo', saldoMinimo = 0 } = {}) {
   const filtroEstoque=['positivo','todos','zerado','negativo','sem_dados'].includes(estoque)?estoque:'positivo';
   const minSaldo=Math.max(0,Math.min(100000000,Number(saldoMinimo)||0));
-  const ult=(await query('SELECT data_saldo::text AS data_saldo,importado_em,produtos FROM gz_estoque_importacoes WHERE loja=1 ORDER BY id DESC LIMIT 1')).rows[0]||null;
+  const ult=(await query("SELECT MAX(data_saldo)::text AS data_saldo,MAX(atualizado_em) AS importado_em,COUNT(*)::int AS produtos FROM gz_estoque_monitor WHERE loja=1")).rows[0]||null;
   const datas = (await query(`SELECT data_movimento::text AS data
     FROM gz_vendas_diarias_arquivos WHERE loja=1
     ORDER BY data_movimento DESC LIMIT 120`)).rows.map(x => x.data);
@@ -46,7 +46,7 @@ async function listar({ busca = '', minimo = 1, pagina = 1, estoque = 'positivo'
           WHERE f.loja=1 AND f.codigo_produto=d.codigo_produto)
       UNION ALL
       SELECT e.codigo_produto,e.descricao,NULL::varchar(40),e.fornecedor,e.codigo_fornecedor
-      FROM gz_estoque_atual e WHERE e.loja=1
+      FROM gz_estoque_monitor e WHERE e.loja=1
         AND NOT EXISTS (SELECT 1 FROM gz_produto_fornecedor_importado f WHERE f.loja=1 AND f.codigo_produto=e.codigo_produto)
         AND NOT EXISTS (SELECT 1 FROM gz_vendas_diarias d WHERE d.loja=1 AND d.codigo_produto=e.codigo_produto AND d.data_movimento BETWEEN $1::date AND $2::date)
     ), vendidas AS (
@@ -58,13 +58,13 @@ async function listar({ busca = '', minimo = 1, pagina = 1, estoque = 'positivo'
       GROUP BY codigo_produto
     ), base AS (
       SELECT p.codigo_produto, COALESCE(NULLIF(p.descricao,''), 'Produto ' || p.codigo_produto) AS descricao,
-        p.codigo_ean, COALESCE(NULLIF(p.fornecedor,''), e.fornecedor) AS fornecedor, p.codigo_fornecedor, e.saldo AS saldo_estoque, e.unidade AS unidade_estoque, v.ultima_venda,
+        p.codigo_ean, COALESCE(NULLIF(p.fornecedor,''), e.fornecedor) AS fornecedor, p.codigo_fornecedor, e.saldo AS saldo_estoque, e.unidade AS unidade_estoque, e.data_saldo::text AS data_estoque, e.origem AS origem_estoque, v.ultima_venda,
         COALESCE(v.quantidade_periodo,0) AS quantidade_periodo,
         CASE WHEN v.ultima_venda IS NULL THEN $3::integer
           ELSE ($2::date - v.ultima_venda) END AS dias_sem_venda,
         (v.ultima_venda IS NULL) AS sem_venda_no_periodo
       FROM produtos p LEFT JOIN vendidas v ON v.codigo_produto=p.codigo_produto
-      LEFT JOIN gz_estoque_atual e ON e.loja=1 AND e.codigo_produto=p.codigo_produto
+      LEFT JOIN gz_estoque_monitor e ON e.loja=1 AND e.codigo_produto=p.codigo_produto
     )
     SELECT *, COUNT(*) OVER()::integer AS total
     FROM base
@@ -79,7 +79,7 @@ async function listar({ busca = '', minimo = 1, pagina = 1, estoque = 'positivo'
   return {
     estoque:ult, periodo, pagina: pg, porPagina: limite, paginas: Math.ceil(total/limite), total,
     itens: r.rows.map(({total: _total, ...x}) => x),
-    aviso: !ult ? 'Não existe posição de estoque importada. Solicite a importação em Administração → Importar vendas GZ.' : 'O saldo é uma fotografia da data informada, não estoque em tempo real. Sem venda considera apenas dias consecutivos importados; não comprova exposição na prateleira.'
+    aviso: !ult?.data_saldo ? 'Não existe posição de estoque importada. Solicite a importação em Administração → Importar vendas GZ.' : 'O saldo é uma fotografia da data informada, não estoque em tempo real. Sem venda considera apenas dias consecutivos importados; não comprova exposição na prateleira.'
   };
 }
 module.exports = { listar, intervaloConfiavel };

@@ -799,3 +799,31 @@ CREATE TABLE IF NOT EXISTS gz_estoque_atual (
  PRIMARY KEY(loja,codigo_produto)
 );
 CREATE INDEX IF NOT EXISTS idx_gz_estoque_atual_saldo ON gz_estoque_atual(loja,saldo) WHERE saldo>0;
+
+
+-- V74.82: estoque parcial proveniente dos CSVs de vendas da Ponte, independente do PDF completo.
+CREATE TABLE IF NOT EXISTS gz_estoque_csv_atual (
+ loja INTEGER NOT NULL DEFAULT 1, codigo_produto VARCHAR(40) NOT NULL,
+ saldo NUMERIC(20,3) NOT NULL, data_saldo DATE NOT NULL,
+ arquivo TEXT NOT NULL, atualizado_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+ PRIMARY KEY (loja,codigo_produto)
+);
+CREATE INDEX IF NOT EXISTS idx_gz_estoque_csv_data ON gz_estoque_csv_atual(loja,data_saldo);
+CREATE TABLE IF NOT EXISTS gz_estoque_csv_processados (
+ loja INTEGER NOT NULL DEFAULT 1, data_movimento DATE NOT NULL,
+ hash CHAR(64) NOT NULL, registros INTEGER NOT NULL,
+ processado_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+ PRIMARY KEY (loja,data_movimento)
+);
+-- O CSV é parcial. Nunca apaga saldos de produtos ausentes.
+-- A data mais recente vence; em empate preserva-se o PDF (posição integral).
+CREATE OR REPLACE VIEW gz_estoque_monitor AS
+SELECT COALESCE(p.loja,c.loja) AS loja,
+ COALESCE(p.codigo_produto,c.codigo_produto) AS codigo_produto,
+ p.descricao,p.unidade,p.ncm,p.codigo_fornecedor,p.fornecedor,
+ CASE WHEN p.codigo_produto IS NULL OR c.data_saldo>p.data_saldo THEN c.saldo ELSE p.saldo END AS saldo,
+ CASE WHEN p.codigo_produto IS NULL OR c.data_saldo>p.data_saldo THEN c.data_saldo ELSE p.data_saldo END AS data_saldo,
+ CASE WHEN p.codigo_produto IS NULL OR c.data_saldo>p.data_saldo THEN 'PONTE_CSV' ELSE 'PDF_GZ' END AS origem,
+ GREATEST(p.atualizado_em,c.atualizado_em) AS atualizado_em
+FROM gz_estoque_atual p FULL OUTER JOIN gz_estoque_csv_atual c
+ ON p.loja=c.loja AND p.codigo_produto=c.codigo_produto;
