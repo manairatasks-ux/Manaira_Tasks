@@ -61,6 +61,8 @@ app.use('/api/manaira-rotas',manairaRotasRoutes);
 app.use('/api/ecommerce-produtividade',ecommerceProdRoutes);
 app.use('/api/rh',rhRoutes);
 app.use('/api/produtos-gz',produtosGzRoutes);
+// V74.84: API externa de vendas/estoque (somente leitura, sem autenticação).
+app.use('/api/integracoes/consulta',require('./modules/produtos-gz/api-consulta-externa.routes'));
 app.use('/api/admin/vendas-importacao',require('./modules/produtos-gz/vendas-importacao.routes'));
 app.use('/api/admin/estoque-importacao',require('./modules/produtos-gz/estoque-importacao.routes'));
 app.use('/api/cartazes',cartazesRoutes);
