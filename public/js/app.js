@@ -43,6 +43,8 @@ const state = {
   rhTipos: [],
   rhResponsaveis: [],
   produtosGzResultados: [],
+  produtosGzFiltro: { ordem: "az", situacao: "todos", promocao: "todas", estoque: "todos", precoMin: "", precoMax: "" },
+  produtosGzPesquisa: "",
   produtoGzAtual: null,
   cartazesView: 'rapido',
   cartazProduto: null,
@@ -3921,7 +3923,7 @@ function renderProdutosGz() {
   panel.innerHTML = `
     <div class="prod-gz-shell">
       <section class="prod-gz-search-card">
-        <div class="prod-gz-search-head"><div><strong>Buscar produto</strong><span>Use o código de barras, código interno ou uma parte da descrição.</span></div></div>
+        <div class="prod-gz-search-head"><div><strong>Buscar produto</strong><span>Use código, EAN ou a busca GZ: coca (começa), %coca (contém), %coca %100 (contém ambos).</span></div></div>
         <form id="prodGzForm" class="prod-gz-search-row">
           <select id="prodGzTipo">
             <option value="codigoBarras">Código de barras / EAN</option>
@@ -3955,17 +3957,123 @@ function renderProdutosGz() {
   setTimeout(() => busca?.focus(), 50);
 }
 
+// V74.85 - Pesquisa no padrão GZ e filtros combináveis, inspirados no Excel.
+// O primeiro termo é enviado à Ponte; os demais termos são validados localmente,
+// sempre antes da ordenação e da exibição. Nenhum filtro escreve na GZ.
+function normalizarTextoProdutoGz(v) {
+  return String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR').trim();
+}
+function termosPesquisaProdutoGz(valor) {
+  return String(valor || '').trim().split(/\s+/).filter(Boolean).map((termo, i) => ({
+    texto: normalizarTextoProdutoGz(termo.replace(/^%+/, '')),
+    contem: termo.startsWith('%') || i > 0
+  })).filter(t => t.texto);
+}
+function correspondePesquisaProdutoGz(p, valor) {
+  const nome = normalizarTextoProdutoGz(p.descricao || p.descpdv || '');
+  return termosPesquisaProdutoGz(valor).every(t => t.contem ? nome.includes(t.texto) : nome.startsWith(t.texto));
+}
+function numeroProdutoGz(v) {
+  if (v === null || v === undefined || v === '') return null;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  const txt = String(v).replace(/R\$/gi, '').replace(/\s/g, '').replace(/\.(?=\d{3}(?:\D|$))/g, '').replace(',', '.');
+  const n = Number(txt);
+  return Number.isFinite(n) ? n : null;
+}
+function promocaoProdutoGz(p) {
+  // Usa exatamente a regra de vigência já utilizada pelo módulo de cartazes.
+  const ativa = cartazTemOferta(p);
+  return { ativa, valor: ativa ? cartazPrecoOferta(p) : numeroProdutoGz(p.precoVenda), inicio: p.dataInicioPromocao, fim: p.dataTerminoPromocao };
+}
+function moedaProdutoGz(p) {
+  const info = promocaoProdutoGz(p);
+  return info.valor ?? 0;
+}
+function filtrarProdutosGz(itens) {
+  const f = state.produtosGzFiltro;
+  const minimo = numeroProdutoGz(f.precoMin);
+  const maximo = numeroProdutoGz(f.precoMax);
+  return itens.filter(p => {
+    const status = produtoGzStatus(p);
+    const promo = promocaoProdutoGz(p);
+    const estoque = numeroProdutoGz(p.quantidadeEstoque);
+    const preco = moedaProdutoGz(p);
+    return (f.situacao === 'todos' || (f.situacao === 'ativos' ? status === 'ATIVO' : status !== 'ATIVO'))
+      && (f.promocao === 'todas' || (f.promocao === 'ativas' ? promo.ativa : !promo.ativa))
+      && (f.estoque === 'todos' || (f.estoque === 'positivo' ? estoque !== null && estoque > 0 : estoque !== null && estoque <= 0))
+      && (minimo === null || preco >= minimo) && (maximo === null || preco <= maximo);
+  }).sort((a,b) => {
+    const na = String(a.descricao || a.descpdv || ''), nb = String(b.descricao || b.descpdv || '');
+    if (f.ordem === 'menor') return moedaProdutoGz(a) - moedaProdutoGz(b) || na.localeCompare(nb, 'pt-BR');
+    if (f.ordem === 'maior') return moedaProdutoGz(b) - moedaProdutoGz(a) || na.localeCompare(nb, 'pt-BR');
+    return f.ordem === 'za' ? nb.localeCompare(na, 'pt-BR') : na.localeCompare(nb, 'pt-BR');
+  });
+}
+function renderResultadosProdutoGz() {
+  const conteudo = $('prodGzConteudo');
+  if (!conteudo) return;
+  const produtos = filtrarProdutosGz(state.produtosGzResultados || []);
+  const filtro = state.produtosGzFiltro;
+  const options = (lista, atual) => lista.map(([v,t]) => `<option value="${v}" ${v === atual ? 'selected' : ''}>${t}</option>`).join('');
+  conteudo.innerHTML = `<section class="prod-gz-product prod-gz-consulta-resultado">
+    <div class="prod-gz-product-head"><div class="prod-gz-product-title"><small>RESULTADOS DA CONSULTA</small><h3>${produtos.length} de ${state.produtosGzResultados.length} produtos</h3></div>
+    <button type="button" class="prod-gz-reset-btn" id="prodGzLimparFiltros">Limpar filtros</button></div>
+    <div class="prod-gz-filter-toolbar">
+      <label>Ordenar por<select id="prodGzOrdenar">${options([['az','Descrição: A a Z'],['za','Descrição: Z a A'],['menor','Preço: menor para maior'],['maior','Preço: maior para menor']], filtro.ordem)}</select></label>
+      <label>Situação<select id="prodGzSituacao">${options([['todos','Todos'],['ativos','Somente ativos'],['inativos','Inativos / outros']], filtro.situacao)}</select></label>
+      <label>Promoções<select id="prodGzPromocao">${options([['todas','Todas'],['ativas','Em promoção agora'],['normais','Sem promoção ativa']], filtro.promocao)}</select></label>
+      <label>Estoque<select id="prodGzEstoque">${options([['todos','Todos'],['positivo','Com estoque'],['zerado','Zerado ou negativo']], filtro.estoque)}</select></label>
+      <details class="prod-gz-filter-more"><summary>Filtrar por preço ▾</summary><div class="prod-gz-price-filter">
+        <label>De (R$)<input id="prodGzPrecoMin" inputmode="decimal" placeholder="0,00" value="${escapeHtml(filtro.precoMin)}"></label>
+        <label>Até (R$)<input id="prodGzPrecoMax" inputmode="decimal" placeholder="999,00" value="${escapeHtml(filtro.precoMax)}"></label>
+        <button type="button" id="prodGzAplicarPreco">Aplicar</button>
+      </div></details>
+    </div>
+    <p class="prod-gz-filter-note">Ordenação e filtros combinados, como no Excel. Promoção considera as datas informadas pela GZ. Preço usado na ordenação: promocional vigente ou normal.</p>
+    <div class="prod-gz-results-list">${produtos.length ? produtos.map(p => {
+      const i = state.produtosGzResultados.indexOf(p);
+      const status = produtoGzStatus(p);
+      const naoAtivo = produtoGzNaoAtivo(p);
+      const promo = promocaoProdutoGz(p);
+      const precoVenda = numeroProdutoGz(p.precoVenda);
+      return `<button type="button" class="prod-gz-result-item ${naoAtivo ? 'inativo' : ''}" onclick="selecionarProdutoGz(${i})">
+        <span class="prod-gz-result-name"><strong>${escapeHtml(p.descricao || p.descpdv || 'Produto')}</strong><small>Cód. ${escapeHtml(p.codigo || '-')} · EAN ${escapeHtml(p.codigoEan || '-')}</small>
+        ${promo.ativa ? `<span class="prod-gz-promo-dates">OFERTA · De ${escapeHtml(fmtDate(promo.inicio))} até ${escapeHtml(fmtDate(promo.fim))}</span>` : ''}</span>
+        <span class="prod-gz-result-side">${status ? `<span class="prod-gz-status ${naoAtivo ? 'inativo' : ''}">${escapeHtml(status)}</span>` : ''}
+          ${promo.ativa ? `<span class="prod-gz-price-stack"><del>${brl(precoVenda)}</del><strong class="prod-gz-offer-value">${brl(promo.valor)}</strong></span>` : `<strong>${brl(precoVenda)}</strong>`}
+        </span></button>`;
+    }).join('') : '<div class="prod-gz-empty">Nenhum produto corresponde aos filtros. Experimente limpar os filtros.</div>'}</div>
+  </section>`;
+  const relacionar = (id, chave) => { const el = $(id); if (el) el.onchange = () => { state.produtosGzFiltro[chave] = el.value; renderResultadosProdutoGz(); }; };
+  relacionar('prodGzOrdenar','ordem'); relacionar('prodGzSituacao','situacao');
+  relacionar('prodGzPromocao','promocao'); relacionar('prodGzEstoque','estoque');
+  $('prodGzLimparFiltros').onclick = () => {
+    state.produtosGzFiltro = { ordem:'az', situacao:'todos', promocao:'todas', estoque:'todos', precoMin:'', precoMax:'' };
+    renderResultadosProdutoGz();
+  };
+  $('prodGzAplicarPreco').onclick = () => {
+    state.produtosGzFiltro.precoMin = $('prodGzPrecoMin').value.trim();
+    state.produtosGzFiltro.precoMax = $('prodGzPrecoMax').value.trim();
+    renderResultadosProdutoGz();
+  };
+}
 async function consultarProdutoGz(tipo, valor) {
   if (!valor) return alert('Informe um produto para pesquisar.');
   const conteudo = $('prodGzConteudo');
   conteudo.innerHTML = '<div class="prod-gz-loading">Consultando a GZ...</div>';
   try {
-    const params = new URLSearchParams({ [tipo]: valor });
+    // Para pesquisas com vários termos, traz candidatos pelo primeiro termo e
+    // valida o restante localmente. O prefixo % é preservado para a GZ.
+    const termos = tipo === 'descricao' ? String(valor).trim().split(/\s+/) : [];
+    const termoInicial = termos.length ? termos[0] : valor;
+    const params = new URLSearchParams({ [tipo]: termoInicial });
     const data = await api(`/api/produtos-gz/consulta?${params.toString()}`);
-    state.produtosGzResultados = data.produtos || [];
+    const recebidos = Array.isArray(data.produtos) ? data.produtos : [];
+    state.produtosGzResultados = tipo === 'descricao' ? recebidos.filter(p => correspondePesquisaProdutoGz(p, valor)) : recebidos;
+    state.produtosGzPesquisa = valor;
+    state.produtoGzAtual = null;
     if (!state.produtosGzResultados.length) {
-      state.produtoGzAtual = null;
-      conteudo.innerHTML = '<div class="prod-gz-empty">Nenhum produto encontrado.</div>';
+      conteudo.innerHTML = '<div class="prod-gz-empty">Nenhum produto encontrado. Experimente iniciar a descrição com % para buscar no meio do nome.</div>';
       return;
     }
     if (state.produtosGzResultados.length === 1) {
@@ -3974,26 +4082,8 @@ async function consultarProdutoGz(tipo, valor) {
       marcarAbaProdutoGz('resumo');
       return;
     }
-
-    conteudo.innerHTML = `
-      <section class="prod-gz-product">
-        <div class="prod-gz-product-head">
-          <div class="prod-gz-product-title"><small>RESULTADOS</small><h3>${state.produtosGzResultados.length} produtos encontrados</h3></div>
-        </div>
-        <div class="prod-gz-results-list">
-          ${state.produtosGzResultados.map((p, i) => {
-            const status = produtoGzStatus(p);
-            const naoAtivo = produtoGzNaoAtivo(p);
-            return `<button type="button" class="prod-gz-result-item ${naoAtivo ? 'inativo' : ''}" onclick="selecionarProdutoGz(${i})">
-              <span><strong>${escapeHtml(p.descricao || p.descpdv || 'Produto')}</strong><small>${escapeHtml(p.codigoEan || p.codigo || '-')}</small></span>
-              <span class="prod-gz-result-side">
-                ${status ? `<span class="prod-gz-status ${naoAtivo ? 'inativo' : ''}">${escapeHtml(status)}</span>` : ''}
-                <strong>${brl(p.precoVenda)}</strong>
-              </span>
-            </button>`;
-          }).join('')}
-        </div>
-      </section>`;
+    renderResultadosProdutoGz();
+    marcarAbaProdutoGz('resumo');
   } catch (err) {
     conteudo.innerHTML = `<div class="prod-gz-empty"><strong>Não foi possível consultar.</strong><br>${escapeHtml(err.message)}</div>`;
   }
@@ -4003,11 +4093,13 @@ function produtoGzCard(p) {
   const status = produtoGzStatus(p);
   const naoAtivo = produtoGzNaoAtivo(p);
   return `<section class="prod-gz-product ${naoAtivo ? 'prod-gz-product-inativo' : ''}">
+    ${state.produtosGzResultados?.length > 1 ? '<button type="button" class="prod-gz-back-btn" onclick="voltarResultadosProdutoGz()">← Voltar à lista de resultados</button>' : ''}
     <div class="prod-gz-product-head">
       <div class="prod-gz-product-title"><small>${escapeHtml(p.codigoEan || p.codigo || '-')}</small><h3>${escapeHtml(p.descricao || p.descpdv || 'Produto')}</h3></div>
       <span class="prod-gz-status ${naoAtivo ? 'inativo' : ''}">${escapeHtml(status || '-')}</span>
     </div>
     ${naoAtivo ? '<div class="prod-gz-inativo-alerta">⚠ Produto inativo na GZ</div>' : ''}
+    ${cartazTemOferta(p) ? `<div class="prod-gz-promo-highlight">EM PROMOÇÃO · ${brl(cartazPrecoOferta(p))} · De ${escapeHtml(fmtDate(p.dataInicioPromocao))} até ${escapeHtml(fmtDate(p.dataTerminoPromocao))}</div>` : ''}
     <div class="prod-gz-highlight-grid">
       <div class="prod-gz-highlight"><span>Preço de venda</span><strong>${brl(p.precoVenda)}</strong></div>
       <div class="prod-gz-highlight"><span>Custo aquisição</span><strong>${brl(p.valorCustoAquisicao)}</strong></div>
@@ -4036,6 +4128,14 @@ function produtoGzCard(p) {
     </div>
   </section>`;
 }
+
+window.voltarResultadosProdutoGz = () => {
+  if (state.produtosGzResultados?.length > 1) {
+    state.produtoGzAtual = null;
+    marcarAbaProdutoGz('resumo');
+    renderResultadosProdutoGz();
+  }
+};
 
 window.selecionarProdutoGz = (index) => {
   state.produtoGzAtual = state.produtosGzResultados[index] || null;
