@@ -6,7 +6,7 @@ const money=v=>Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'B
 const date=v=>v?String(v).slice(0,10).split('-').reverse().join('/'):'—';
  const normalize=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR').trim();
 const iso=()=>new Date().toLocaleDateString('en-CA',{timeZone:'America/Fortaleza'});
-let tab='mapa',pontos=[],fornecedores=[],contratos=[],comerciais=[],pacotes=[],cobrancas=[],recebimentos=[],selected=null,reposicionar=false,search='',placement=false,mapFocus=null;
+let tab='mapa',pontos=[],fornecedores=[],contratos=[],comerciais=[],pacotes=[],cobrancas=[],recebimentos=[],selected=null,reposicionar=false,search='',placement=false,mapFocus=null,periodoInicio=iso(),periodoFim=iso(),mapZoom=1,mapScrollX=0,mapScrollY=0,mapDraggingUntil=0;
 async function req(path,options={}){const r=await fetch('/api/pontos-extras'+path,{...options,headers:{'Authorization':'Bearer '+state.token,...(options.body instanceof FormData?{}:{'Content-Type':'application/json'}),...(options.headers||{})}});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Erro ao consultar dados');return d}
 function toast(msg,error=false){const el=$('peMsg');if(el){el.innerHTML=`<div class="pe-toast ${error?'error':''}">${esc(msg)}</div>`;setTimeout(()=>{if(el)el.innerHTML=''},5500)}else alert(msg)}
 async function refresh(){[pontos,fornecedores,contratos,comerciais,pacotes,cobrancas,recebimentos]=await Promise.all(['/pontos','/fornecedores','/contratos','/contratos-comerciais','/pacotes','/cobrancas','/recebimentos'].map(p=>req(p)))}
@@ -34,51 +34,94 @@ const pontoSelect=v=>select('ponto_id','Ponto',pontos.map(p=>[p.id,p.codigo+' �
 const formaSelect=v=>select('forma_pagamento','Forma de pagamento',[['Boleto','Boleto'],['Bonificação','Bonificação'],['Desconto em boleto','Desconto em boleto'],['Depósito bancário','Depósito bancário']],v||'Boleto');
 function modal(h,html,submit){const div=document.createElement('div');div.className='pe-dialog';div.id='peDialog';div.innerHTML=`<div class="pe-modal" role="dialog" aria-modal="true"><div class="pe-modal-head"><h3>${h}</h3><button class="pe-btn alt" id="peClose">Fechar ✕</button></div><form id="peForm"><div class="pe-fields">${html}</div><div class="pe-actions" style="margin-top:18px"><button class="pe-btn" type="submit">Salvar</button><button type="button" class="pe-btn alt" id="peCancel">Cancelar</button></div></form></div>`;document.body.append(div);const close=()=>div.remove();div.querySelector('#peClose').onclick=close;div.querySelector('#peCancel').onclick=close;/* Clique fora do modal não fecha: protege dados ainda não salvos. */div.querySelector('#peForm').onsubmit=async e=>{e.preventDefault();const btn=div.querySelector('[type=submit]');btn.disabled=true;try{const data=Object.fromEntries(new FormData(e.target));await submit(data,div);close();await refresh();render();toast('Operação salva com sucesso.')}catch(err){alert(err.message)}finally{btn.disabled=false}};return div}
 function tabela(headers,rows){return `<div class="pe-table-wrap"><table class="pe-table"><thead><tr>${headers.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')||`<tr><td colspan="${headers.length}">Nenhum registro cadastrado.</td></tr>`}</tbody></table></div>`}
-function mapResults(list){return list.map(p=>`<div class="pe-listitem found-result" data-point="${p.id}"><strong>${esc(p.codigo)} · ${esc(p.tipo)}</strong><span>${esc(p.localizacao)} · ${p.ocupado?'Ocupado':'Disponível'}</span></div>`).join('')||'<p class="pe-help">Nenhum ponto encontrado.</p>'}
+// O mapa é uma consulta histórica/futura: nenhum registro é alterado pelo filtro.
+const contratosNoPeriodo=(id)=>contratos.filter(c=>Number(c.ponto_id)===Number(id)&&c.tipo!=='comercial'&&String(c.inicio).slice(0,10)<=periodoFim&&String(c.fim).slice(0,10)>=periodoInicio);
+const pontoNoPeriodo=p=>({...p,ocupado:contratosNoPeriodo(p.id).length>0});
+function mapResults(list){return list.map(p=>`<div class="pe-listitem found-result" data-point="${p.id}" role="button" tabindex="0"><strong>${esc(p.codigo)} · ${esc(p.tipo)}</strong><span>${esc(p.localizacao)} · ${p.ocupado?'Ocupado':'Disponível'}</span></div>`).join('')||'<p class="pe-help">Nenhum ponto encontrado.</p>'}
 function pointCoords(event){const img=$('peMapaImg');if(!img||!img.complete||!img.naturalWidth)return null;const rect=img.getBoundingClientRect();const x=(event.clientX-rect.left)/rect.width,y=(event.clientY-rect.top)/rect.height;return x>=0&&x<=1&&y>=0&&y<=1?{x:Number(x.toFixed(6)),y:Number(y.toFixed(6))}:null}
-function selectPointToMove(){if(!pontos.length)return toast('Cadastre um ponto antes de reposicionar.',true);const html=select('ponto_id','Selecione o ponto que deseja reposicionar',pontos.map(p=>[p.id,p.codigo+' — '+p.localizacao]));const div=modal('Reposicionar ponto',html,async d=>{selected=Number(d.ponto_id);reposicionar=true;placement=false;mapa();toast('Toque no local exato do mapa para posicionar o ponto.')});return div}
-function mapa(){let found=[];const normalized=normalize(search);if(normalized){const linked=new Set(contratos.filter(c=>normalize(c.fornecedor_nome).includes(normalized) && String(c.inicio).slice(0,10)<=iso() && String(c.fim).slice(0,10)>=iso()).map(c=>Number(c.ponto_id)));found=pontos.filter(p=>linked.has(Number(p.id)))}const located=pontos.filter(p=>p.x!=null&&p.y!=null);const markers=located.map(p=>`<button type="button" class="pe-marker ${p.ocupado?'occupied':''} ${found.some(f=>Number(f.id)===Number(p.id))?'found':''} ${Number(mapFocus)===Number(p.id)?'pe-selected':''}" data-point="${p.id}" style="left:${Number(p.x)*100}%;top:${Number(p.y)*100}%" title="${esc(p.codigo)} · ${esc(p.tipo)}" aria-label="Ver ponto ${esc(p.codigo)}">${esc(String(p.codigo).slice(0,4))}</button>`).join('');const mode=reposicionar?`<div class="pe-mode">Reposicionando <strong>${esc(pontos.find(p=>Number(p.id)===Number(selected))?.codigo||'')}</strong>. Toque na nova posição no mapa. <button class="pe-btn alt" id="peCancelMode">Cancelar</button></div>`:placement?`<div class="pe-mode">Toque no mapa exatamente onde deseja cadastrar o novo ponto. <button class="pe-btn alt" id="peCancelMode">Cancelar</button></div>`:'';
-$('peContent').innerHTML=title('Mapa da loja','Selecione um espaço no mapa',`<button type="button" class="pe-btn alt" id="peReposicionar">Reposicionar ponto</button><button type="button" class="pe-btn" id="peNovoPonto">+ Cadastrar ponto</button>`)+`<div class="pe-panel pe-search-panel"><div class="pe-search"><label for="peBusca">Buscar fornecedor</label><input id="peBusca" placeholder="Digite o nome do fornecedor..." value="${esc(search)}"><button class="pe-btn alt" id="peLimpar">Limpar</button></div></div><p class="pe-help">${located.length} ponto(s) posicionados no mapa. Digite um fornecedor para localizar seus espaços.</p>${mode}<div class="pe-panel pe-map-grid"><div class="pe-map-box" id="peMapa"><div class="pe-map-inner" style="${mapFocus&&pontos.some(p=>Number(p.id)===Number(mapFocus))?'transform:scale(1.75);transform-origin:'+Number(pontos.find(p=>Number(p.id)===Number(mapFocus)).x??0.5)*100+'% '+Number(pontos.find(p=>Number(p.id)===Number(mapFocus)).y??0.5)*100+'%;':''}"><img id="peMapaImg" class="pe-map-image" src="/img/pontos-extras-planta.png" alt="Planta original da loja Manaíra">${markers}</div><div class="pe-legend"><span>● Disponível</span><span>● Ocupado</span><span>★ Encontrado</span></div></div><aside class="pe-results"><h4>PONTOS LOCALIZADOS</h4><p class="pe-help">${normalized?`${found.length} ponto(s) encontrado(s)`:'Digite um fornecedor para começar'}</p><button class="pe-btn pe-zoom" id="peZoom" ${!found.some(p=>p.x!=null&&p.y!=null)?'disabled':''}>${mapFocus?'Mostrar mapa inteiro':'Aproximar resultados'}</button><div id="peResultList">${normalized?mapResults(found):'<p class="pe-empty-results">Os pontos encontrados vão aparecer aqui, com acesso à foto e à localização.</p>'}</div></aside></div><p class="pe-help pe-map-foot">Passe o mouse sobre um marcador para ver a foto do ponto no mapa. Clique nele para abrir detalhes. No celular, toque no marcador.</p>`;
-$('peNovoPonto').onclick=()=>{reposicionar=false;selected=null;placement=true;mapa();toast('Toque na posição onde deseja cadastrar o novo ponto.')};$('peReposicionar').onclick=selectPointToMove;$('peCancelMode')?.addEventListener('click',()=>{placement=false;reposicionar=false;selected=null;mapa()});$('peLimpar').onclick=()=>{search='';mapFocus=null;mapa()};$('peBusca').addEventListener('input',e=>{const pos=e.target.selectionStart;search=e.target.value;mapFocus=null;mapa();const input=$('peBusca');input.focus();input.setSelectionRange(pos,pos)});
-$('peMapa').querySelectorAll('.pe-marker').forEach(b=>{b.onclick=e=>{e.stopPropagation();const id=Number(b.dataset.point);if(reposicionar){selected=id;toast('Ponto selecionado. Toque no novo local do mapa.');return}if(placement){toast('Para cadastrar novo ponto, toque em uma área vazia do mapa.');return}detalhePonto(id)};let preview=null;
- b.onmouseenter=async()=>{const p=pontos.find(x=>Number(x.id)===Number(b.dataset.point));if(!p)return;
- const ct=contratos.filter(c=>Number(c.ponto_id)===Number(p.id)&&String(c.inicio).slice(0,10)<=iso()&&String(c.fim).slice(0,10)>=iso());
- preview=document.createElement('div');preview.className='pe-point-tooltip';
- preview.innerHTML=`<strong>${esc(p.codigo)} · ${esc(p.tipo)}</strong><small>${esc(p.localizacao)}</small><small>${p.ocupado?'Ocupado':'Disponível'}${ct.length?' · '+esc(ct.map(c=>c.fornecedor_nome).join(', ')):''}</small><small>${esc(p.observacao||'')}</small><div class="pe-tooltip-photo">${p.foto_id?'Carregando foto...':'Sem foto cadastrada'}</div>`;
- const mapaEl=$('peMapa');
- mapaEl?.append(preview);
- // Posicionamento inteligente: a prévia nunca ultrapassa as bordas da planta.
- const posicionarPreview=()=>{
-   if(!preview?.isConnected||!mapaEl?.isConnected)return;
-   const area=mapaEl.getBoundingClientRect();
-   const ponto=b.getBoundingClientRect();
-   const largura=preview.offsetWidth,altura=preview.offsetHeight;
-   const px=ponto.left+ponto.width/2-area.left;
-   const py=ponto.top+ponto.height/2-area.top;
-   const margem=8;
-   let left=px+25;
-   if(left+largura+margem>area.width)left=px-largura-25;
-   left=Math.max(margem,Math.min(left,Math.max(margem,area.width-largura-margem)));
-   let top=py-altura/2;
-   top=Math.max(margem,Math.min(top,Math.max(margem,area.height-altura-margem)));
-   preview.style.left=left+'px';
-   preview.style.top=top+'px';
- };
- posicionarPreview();
- if(p.foto_id){try{
-   const f=await req('/pontos/'+p.id+'/foto');
-   if(preview?.isConnected){
-     const holder=preview.querySelector('.pe-tooltip-photo');
-     holder.innerHTML=`<img alt="Foto do ponto" src="${esc(f.url)}">`;
-     holder.querySelector('img')?.addEventListener('load',posicionarPreview,{once:true});
+function selectPointToMove(){if(!pontos.length)return toast('Cadastre um ponto antes de reposicionar.',true);const html=select('ponto_id','Selecione o ponto que deseja reposicionar',pontos.map(p=>[p.id,p.codigo+' — '+p.localizacao]));return modal('Reposicionar ponto',html,async d=>{selected=Number(d.ponto_id);reposicionar=true;placement=false;mapa();toast('Toque no local exato do mapa para posicionar o ponto.')})}
+function guardarScrollMapa(){const viewport=$('peMapa');if(viewport){mapScrollX=viewport.scrollLeft;mapScrollY=viewport.scrollTop}}
+function ajustarZoom(novo,anchorX,anchorY){
+ const viewport=$('peMapa'),layer=$('peMapaInner');if(!viewport||!layer)return;
+ const anterior=mapZoom,proximo=Math.max(0.5,Math.min(2.5,Math.round(novo*100)/100));if(proximo===anterior)return;
+ const x=Number.isFinite(anchorX)?anchorX:viewport.clientWidth/2,y=Number.isFinite(anchorY)?anchorY:viewport.clientHeight/2;
+ const imgX=(viewport.scrollLeft+x)/anterior,imgY=(viewport.scrollTop+y)/anterior;
+ mapZoom=proximo;layer.style.width=(mapZoom*100)+'%';layer.style.setProperty('--pe-map-zoom', String(mapZoom));
+ viewport.scrollLeft=imgX*mapZoom-x;viewport.scrollTop=imgY*mapZoom-y;
+ $('peZoomValor').textContent=Math.round(mapZoom*100)+'%';
+ $('peZoomMenos').disabled=mapZoom<=0.5;$('peZoomMais').disabled=mapZoom>=2.5;
+ guardarScrollMapa();
+}
+function focarPonto(id){
+ const p=pontos.find(x=>Number(x.id)===Number(id));if(!p||p.x==null||p.y==null)return;
+ mapFocus=Number(id);mapa();const viewport=$('peMapa');if(!viewport)return;
+ if(mapZoom<1.75)ajustarZoom(1.75);
+ const layer=$('peMapaInner');viewport.scrollLeft=Number(p.x)*layer.offsetWidth-viewport.clientWidth/2;
+ viewport.scrollTop=Number(p.y)*layer.offsetHeight-viewport.clientHeight/2;
+ guardarScrollMapa();viewport.scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+function mapa(){
+ // Mantém a posição ao refazer a tela durante pesquisas e filtros.
+ guardarScrollMapa();
+ const todos=pontos.map(pontoNoPeriodo);
+ const ativos=todos.filter(p=>p.ocupado).length;
+ const normalized=normalize(search);
+ const found=normalized?todos.filter(p=>p.ocupado&&contratosNoPeriodo(p.id).some(c=>normalize(c.fornecedor_nome).includes(normalized))):[];
+ const encontrados=new Set(found.map(p=>Number(p.id)));
+ const located=todos.filter(p=>p.x!=null&&p.y!=null);
+ const markers=located.map(p=>`<button type="button" class="pe-marker ${p.ocupado?'occupied':''} ${encontrados.has(Number(p.id))?'found':''} ${Number(mapFocus)===Number(p.id)?'pe-selected':''}" data-point="${p.id}" style="left:${Number(p.x)*100}%;top:${Number(p.y)*100}%" title="${esc(p.codigo)} · ${esc(p.tipo)}" aria-label="Ver ponto ${esc(p.codigo)}">${esc(String(p.codigo).slice(0,4))}</button>`).join('');
+ const mode=reposicionar?`<div class="pe-mode">Reposicionando <strong>${esc(pontos.find(p=>Number(p.id)===Number(selected))?.codigo||'')}</strong>. Toque na nova posição no mapa. <button class="pe-btn alt" id="peCancelMode">Cancelar</button></div>`:placement?`<div class="pe-mode">Toque no mapa exatamente onde deseja cadastrar o novo ponto. <button class="pe-btn alt" id="peCancelMode">Cancelar</button></div>`:'';
+ $('peContent').innerHTML=title('Mapa da loja','Selecione um espaço no mapa',`<button type="button" class="pe-btn alt" id="peReposicionar">Reposicionar ponto</button><button type="button" class="pe-btn" id="peNovoPonto">+ Cadastrar ponto</button>`)+
+ `<div class="pe-panel pe-search-panel"><div class="pe-map-filters"><div class="pe-search"><label for="peBusca">Buscar fornecedor</label><input id="peBusca" placeholder="Digite o nome do fornecedor..." value="${esc(search)}"><button class="pe-btn alt" id="peLimpar">Limpar</button></div><div class="pe-period-controls"><span class="pe-period-label">Ocupação no período</span><label for="pePeriodoInicio">De <input id="pePeriodoInicio" type="date" value="${esc(periodoInicio)}"></label><label for="pePeriodoFim">Até <input id="pePeriodoFim" type="date" value="${esc(periodoFim)}"></label><button class="pe-btn alt" type="button" id="pePeriodoHoje">Hoje</button></div><p class="pe-period-error" id="pePeriodoErro" role="alert" hidden>A data final não pode ser anterior à inicial.</p></div></div>
+ <p class="pe-help pe-period-summary">${located.length} ponto(s) no mapa · ${ativos} ocupado(s) e ${todos.length-ativos} disponível(is) de ${date(periodoInicio)} até ${date(periodoFim)}. Um ponto é considerado ocupado quando o contrato coincide com pelo menos um dia do período.</p>${mode}
+ <div class="pe-panel pe-map-grid"><div class="pe-map-container"><div class="pe-map-toolbar"><strong>Mapa interativo</strong><div class="pe-map-zoom-controls"><button type="button" id="peZoomMenos" title="Afastar mapa" aria-label="Afastar mapa" ${mapZoom<=0.5?'disabled':''}>−</button><span id="peZoomValor">${Math.round(mapZoom*100)}%</span><button type="button" id="peZoomMais" title="Aproximar mapa" aria-label="Aproximar mapa" ${mapZoom>=2.5?'disabled':''}>+</button><button type="button" id="peZoomReset" title="Zoom original">100%</button></div></div><div class="pe-map-box" id="peMapa"><div class="pe-map-inner" id="peMapaInner" style="width:${mapZoom*100}%;--pe-map-zoom:${mapZoom}"><img id="peMapaImg" class="pe-map-image" src="/img/pontos-extras-planta.png" draggable="false" alt="Planta original da loja Manaíra">${markers}</div><div class="pe-legend"><span>● Disponível</span><span>● Ocupado</span><span>★ Encontrado</span></div></div><div class="pe-map-tip">Roda do mouse: zoom · Arraste para navegar · Botões +/− para ajustar</div></div><aside class="pe-results"><h4>PONTOS LOCALIZADOS</h4><p class="pe-help">${normalized?`${found.length} ponto(s) encontrado(s)`:'Digite um fornecedor para começar'}</p><button class="pe-btn pe-zoom" id="peZoom" ${!found.some(p=>p.x!=null&&p.y!=null)?'disabled':''}>${mapFocus?'Mostrar mapa inteiro':'Aproximar resultados'}</button><div id="peResultList">${normalized?mapResults(found):'<p class="pe-empty-results">Os pontos encontrados vão aparecer aqui, com acesso à foto e à localização.</p>'}</div></aside></div><p class="pe-help pe-map-foot">Passe o mouse sobre um marcador para ver a foto do ponto. Clique para abrir detalhes. No celular, toque no marcador.</p>`;
+ const viewport=$('peMapa'),layer=$('peMapaInner');
+ viewport.scrollLeft=mapScrollX;viewport.scrollTop=mapScrollY;
+ viewport.addEventListener('scroll',guardarScrollMapa,{passive:true});
+ $('peZoomMais').onclick=()=>ajustarZoom(mapZoom+0.25);
+ $('peZoomMenos').onclick=()=>ajustarZoom(mapZoom-0.25);
+ $('peZoomReset').onclick=()=>ajustarZoom(1);
+ viewport.addEventListener('wheel',e=>{if(reposicionar||placement)return;e.preventDefault();const r=viewport.getBoundingClientRect();ajustarZoom(mapZoom+(e.deltaY<0?0.15:-0.15),e.clientX-r.left,e.clientY-r.top)},{passive:false});
+ let drag=null;
+ viewport.addEventListener('pointerdown',e=>{if(reposicionar||placement||e.target.closest('.pe-marker')||e.button!==0)return;drag={id:e.pointerId,x:e.clientX,y:e.clientY,sx:viewport.scrollLeft,sy:viewport.scrollTop,moved:false};viewport.setPointerCapture(e.pointerId)});
+ viewport.addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.id)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.abs(dx)+Math.abs(dy)>5)drag.moved=true;if(drag.moved){viewport.classList.add('pe-panning');viewport.scrollLeft=drag.sx-dx;viewport.scrollTop=drag.sy-dy}});
+ const pararArraste=e=>{if(!drag||e.pointerId!==drag.id)return;if(drag.moved)mapDraggingUntil=Date.now()+400;drag=null;viewport.classList.remove('pe-panning');guardarScrollMapa()};
+ viewport.addEventListener('pointerup',pararArraste);viewport.addEventListener('pointercancel',pararArraste);
+ $('peNovoPonto').onclick=()=>{reposicionar=false;selected=null;placement=true;mapa();toast('Toque na posição onde deseja cadastrar o novo ponto.')};
+ $('peReposicionar').onclick=selectPointToMove;
+ $('peCancelMode')?.addEventListener('click',()=>{placement=false;reposicionar=false;selected=null;mapa()});
+ $('peLimpar').onclick=()=>{search='';mapFocus=null;mapa()};
+ $('peBusca').addEventListener('input',e=>{const pos=e.target.selectionStart;search=e.target.value;mapFocus=null;mapa();const input=$('peBusca');input.focus();input.setSelectionRange(pos,pos)});
+ const alterarPeriodo=()=>{const de=$('pePeriodoInicio').value,ate=$('pePeriodoFim').value;if(!de||!ate||ate<de){$('pePeriodoErro').hidden=false;return}periodoInicio=de;periodoFim=ate;mapFocus=null;mapa()};
+ $('pePeriodoInicio').addEventListener('change',alterarPeriodo);
+ $('pePeriodoFim').addEventListener('change',alterarPeriodo);
+ $('pePeriodoHoje').onclick=()=>{periodoInicio=iso();periodoFim=iso();mapFocus=null;mapa()};
+ viewport.querySelectorAll('.pe-marker').forEach(b=>{
+   b.onclick=e=>{e.stopPropagation();const id=Number(b.dataset.point);if(reposicionar){selected=id;toast('Ponto selecionado. Toque no novo local do mapa.');return}if(placement){toast('Para cadastrar novo ponto, toque em uma área vazia do mapa.');return}detalhePonto(id)};
+   let preview=null;
+   b.onmouseenter=async()=>{
+     const p=todos.find(x=>Number(x.id)===Number(b.dataset.point));if(!p)return;
+     const ct=contratosNoPeriodo(p.id);
+     preview=document.createElement('div');preview.className='pe-point-tooltip';
+     preview.innerHTML=`<strong>${esc(p.codigo)} · ${esc(p.tipo)}</strong><small>${esc(p.localizacao)}</small><small>${p.ocupado?'Ocupado':'Disponível'}${ct.length?' · '+esc(ct.map(c=>c.fornecedor_nome).join(', ')):''}</small><small>${esc(p.observacao||'')}</small><div class="pe-tooltip-photo">${p.foto_id?'Carregando foto...':'Sem foto cadastrada'}</div>`;
+     viewport.append(preview);
+     const posicionarPreview=()=>{if(!preview?.isConnected||!viewport?.isConnected)return;const area=viewport.getBoundingClientRect(),ponto=b.getBoundingClientRect(),largura=preview.offsetWidth,altura=preview.offsetHeight,px=ponto.left+ponto.width/2-area.left,py=ponto.top+ponto.height/2-area.top,margem=8;let left=px+20;if(left+largura+margem>area.width)left=px-largura-20;preview.style.left=Math.max(margem,Math.min(left,Math.max(margem,area.width-largura-margem)))+viewport.scrollLeft+'px';preview.style.top=Math.max(margem,Math.min(py-altura/2,Math.max(margem,area.height-altura-margem)))+viewport.scrollTop+'px'};
      posicionarPreview();
-   }
- }catch(e){if(preview?.isConnected){preview.querySelector('.pe-tooltip-photo').textContent='Foto indisponível';posicionarPreview()}}}
+     if(p.foto_id){try{const f=await req('/pontos/'+p.id+'/foto');if(preview?.isConnected){const holder=preview.querySelector('.pe-tooltip-photo');holder.innerHTML=`<img alt="Foto do ponto" src="${esc(f.url)}">`;holder.querySelector('img')?.addEventListener('load',posicionarPreview,{once:true});posicionarPreview()}}catch(e){if(preview?.isConnected){preview.querySelector('.pe-tooltip-photo').textContent='Foto indisponível';posicionarPreview()}}}
+   };
+   b.onmouseleave=()=>{preview?.remove();preview=null};
+ });
+ $('peMapaImg').onclick=async e=>{
+   if(Date.now()<mapDraggingUntil)return;
+   const c=pointCoords(e);if(!c)return;
+   if(reposicionar&&selected){try{await req('/pontos/'+selected+'/posicao',{method:'PATCH',body:JSON.stringify(c)});reposicionar=false;selected=null;await refresh();mapa();toast('Posição do ponto salva com sucesso.')}catch(err){toast(err.message,true)}return}
+   if(placement){placement=false;pontoForm(null,c);return}
+   if(confirm('Deseja cadastrar um ponto comercial nesta localização?'))pontoForm(null,c);
  };
- b.onmouseleave=()=>{preview?.remove();preview=null}});
-$('peMapaImg').onclick=async e=>{const c=pointCoords(e);if(!c)return;if(reposicionar&&selected){try{await req('/pontos/'+selected+'/posicao',{method:'PATCH',body:JSON.stringify(c)});reposicionar=false;selected=null;await refresh();mapa();toast('Posição do ponto salva com sucesso.')}catch(err){toast(err.message,true)}return}if(placement){placement=false;pontoForm(null,c);return}if(confirm('Deseja cadastrar um ponto comercial nesta localização?'))pontoForm(null,c)};
-$('peZoom').onclick=()=>{if(mapFocus){mapFocus=null;mapa();return}const p=found.find(p=>p.x!=null&&p.y!=null);if(!p)return toast('Nenhum marcador encontrado.',true);mapFocus=Number(p.id);mapa();$('peMapa')?.scrollIntoView({behavior:'smooth',block:'center'})};$('peResultList').querySelectorAll('[data-point]').forEach(el=>el.onclick=()=>{const id=Number(el.dataset.point);mapFocus=id;mapa();$('peMapa')?.scrollIntoView({behavior:'smooth',block:'center'})})}
-async function detalhePonto(id){const p=pontos.find(p=>Number(p.id)===Number(id));if(!p)return;const contratosPonto=contratos.filter(c=>Number(c.ponto_id)===Number(id));const div=modal('Ponto '+esc(p.codigo),`<div class="pe-span pe-cardnote"><strong>${esc(p.tipo)} · ${esc(p.localizacao)}</strong><p>${esc(p.observacao||'Sem observações.')}</p><p>Situação: ${p.ocupado?'Ocupado':'Disponível'}</p></div><div class="pe-span" id="peFotoPonto"></div><div class="pe-span"><strong>Contratos deste ponto</strong><p>${contratosPonto.map(c=>esc(c.fornecedor_nome)+' ('+date(c.inicio)+' a '+date(c.fim)+')').join('<br>')||'Nenhum contrato.'}</p></div><div class="pe-span"><label>Enviar foto do espaço</label><input type="file" id="peUploadPonto" accept="image/*"></div>`,async(d,div)=>{const file=div.querySelector('#peUploadPonto').files[0];if(!file)return;const form=new FormData();form.append('foto',file);await req('/pontos/'+id+'/foto',{method:'POST',body:form})});div.classList.add('pe-point-full');div.querySelector('form .pe-actions').insertAdjacentHTML('beforeend',`<button type="button" class="pe-btn alt" id="peEditarPonto">Editar ponto</button><button type="button" class="pe-btn alt" id="peContratarPonto">Vincular fornecedor</button><button type="button" class="pe-btn alt" id="peFinancePoint">Ver pagamentos</button><button type="button" class="pe-btn alt" id="peMovePoint">Reposicionar</button>`);div.querySelector('#peFinancePoint').onclick=()=>{div.remove();tab='pagamentos';render()};div.querySelector('#peMovePoint').onclick=()=>{div.remove();tab='mapa';reposicionar=true;selected=Number(id);mapa();toast('Escolha a nova posição no mapa.');};div.querySelector('#peEditarPonto').onclick=()=>{div.remove();pontoForm(p)};div.querySelector('#peContratarPonto').onclick=()=>{div.remove();contratoForm(null,p.id)};if(p.foto_id){try{const r=await req('/pontos/'+id+'/foto');div.querySelector('#peFotoPonto').innerHTML=`<img src="${esc(r.url)}" class="pe-photo-preview" alt="Foto do ponto">`}catch(e){}}}
+ $('peZoom').onclick=()=>{if(mapFocus){mapFocus=null;mapZoom=1;mapScrollX=0;mapScrollY=0;mapa();return}const p=found.find(p=>p.x!=null&&p.y!=null);if(!p)return toast('Nenhum marcador encontrado.',true);focarPonto(p.id)};
+ $('peResultList').querySelectorAll('[data-point]').forEach(el=>{const fn=()=>focarPonto(el.dataset.point);el.onclick=fn;el.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();fn()}})});
+}
+async function detalhePonto(id){const p=pontos.find(p=>Number(p.id)===Number(id));if(!p)return;const contratosPonto=contratos.filter(c=>Number(c.ponto_id)===Number(id));const div=modal('Ponto '+esc(p.codigo),`<div class="pe-span pe-cardnote"><strong>${esc(p.tipo)} · ${esc(p.localizacao)}</strong><p>${esc(p.observacao||'Sem observações.')}</p><p>Situação no período (${date(periodoInicio)} a ${date(periodoFim)}): ${contratosNoPeriodo(id).length?'Ocupado':'Disponível'}</p></div><div class="pe-span" id="peFotoPonto"></div><div class="pe-span"><strong>Contratos deste ponto</strong><p>${contratosPonto.map(c=>esc(c.fornecedor_nome)+' ('+date(c.inicio)+' a '+date(c.fim)+')').join('<br>')||'Nenhum contrato.'}</p></div><div class="pe-span"><label>Enviar foto do espaço</label><input type="file" id="peUploadPonto" accept="image/*"></div>`,async(d,div)=>{const file=div.querySelector('#peUploadPonto').files[0];if(!file)return;const form=new FormData();form.append('foto',file);await req('/pontos/'+id+'/foto',{method:'POST',body:form})});div.classList.add('pe-point-full');div.querySelector('form .pe-actions').insertAdjacentHTML('beforeend',`<button type="button" class="pe-btn alt" id="peEditarPonto">Editar ponto</button><button type="button" class="pe-btn alt" id="peContratarPonto">Vincular fornecedor</button><button type="button" class="pe-btn alt" id="peFinancePoint">Ver pagamentos</button><button type="button" class="pe-btn alt" id="peMovePoint">Reposicionar</button>`);div.querySelector('#peFinancePoint').onclick=()=>{div.remove();tab='pagamentos';render()};div.querySelector('#peMovePoint').onclick=()=>{div.remove();tab='mapa';reposicionar=true;selected=Number(id);mapa();toast('Escolha a nova posição no mapa.');};div.querySelector('#peEditarPonto').onclick=()=>{div.remove();pontoForm(p)};div.querySelector('#peContratarPonto').onclick=()=>{div.remove();contratoForm(null,p.id)};if(p.foto_id){try{const r=await req('/pontos/'+id+'/foto');div.querySelector('#peFotoPonto').innerHTML=`<img src="${esc(r.url)}" class="pe-photo-preview" alt="Foto do ponto">`}catch(e){}}}
 function pontoForm(p,coordenadas=null){
  const fields=input('codigo','Código do ponto',p?.codigo||'')+
  select('tipo','Tipo',[['Ponta de gôndola','Ponta de gôndola'],['Display','Display'],['Ponto extra','Ponto extra'],['Ilha promocional','Ilha promocional'],['Outro','Outro']],p?.tipo)+

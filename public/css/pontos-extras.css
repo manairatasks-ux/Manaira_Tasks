@@ -102,3 +102,38 @@
 
 /* V71.10: ocultar totalmente campos documentais de modalidades não selecionadas. */
 #pontosExtrasPanel .pe-doc-group[hidden], .pe-dialog .pe-doc-group[hidden]{display:none!important}
+
+/* V74.86 — Ocupação por período e navegação do mapa */
+#pontosExtrasPanel .pe-map-filters{display:flex;flex-direction:column;gap:12px}
+#pontosExtrasPanel .pe-period-controls{display:flex;align-items:center;flex-wrap:wrap;gap:10px;border-top:1px solid #e5ecf3;padding-top:12px}
+#pontosExtrasPanel .pe-period-label{font-weight:700;color:#173b5f;font-size:13px;margin-right:4px}
+#pontosExtrasPanel .pe-period-controls label{display:flex;align-items:center;gap:6px;margin:0;font-size:13px}
+#pontosExtrasPanel .pe-period-controls input[type=date]{height:38px;min-width:155px;padding:6px 9px}
+#pontosExtrasPanel .pe-period-error{color:#b42335;font-size:12px;margin:0}
+#pontosExtrasPanel .pe-period-error[hidden]{display:none}
+#pontosExtrasPanel .pe-period-summary{font-weight:550}
+#pontosExtrasPanel .pe-map-container{min-width:0;display:flex;flex-direction:column}
+#pontosExtrasPanel .pe-map-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:7px;font-size:12px;color:#234764}
+#pontosExtrasPanel .pe-map-zoom-controls{display:flex;align-items:center;gap:5px}
+#pontosExtrasPanel .pe-map-zoom-controls button{cursor:pointer;border:1px solid #cddbe8;background:#fff;color:#174369;border-radius:7px;min-width:32px;height:30px;font-size:15px;font-weight:700}
+#pontosExtrasPanel .pe-map-zoom-controls button:last-child{font-size:11px;padding:0 7px}
+#pontosExtrasPanel .pe-map-zoom-controls button:disabled{opacity:.35;cursor:default}
+#pontosExtrasPanel .pe-map-zoom-controls span{width:43px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
+#pontosExtrasPanel .pe-map-box{overflow:auto;overscroll-behavior:contain;touch-action:pan-x pan-y;cursor:grab}
+#pontosExtrasPanel .pe-map-box.pe-panning{cursor:grabbing;user-select:none}
+#pontosExtrasPanel .pe-map-inner{width:100%;height:auto;aspect-ratio:1001 / 681;position:relative;transition:none}
+#pontosExtrasPanel .pe-map-image{width:100%;height:100%;object-fit:fill;user-select:none}
+#pontosExtrasPanel .pe-marker{width:14px;height:14px;font-size:8px;border-width:1px;z-index:3;padding:0;line-height:1}
+#pontosExtrasPanel .pe-marker.found{width:19px;height:19px;font-size:9px;box-shadow:0 0 0 3px rgba(21,148,71,.24),0 1px 5px rgba(2,55,24,.3);border-width:1px}
+#pontosExtrasPanel .pe-legend{position:sticky;left:8px;bottom:8px;top:auto;width:max-content;max-width:calc(100% - 16px);pointer-events:none;z-index:4}
+#pontosExtrasPanel .pe-map-tip{color:#61758a;font-size:11px;padding:7px 2px}
+@media(max-width:570px){#pontosExtrasPanel .pe-marker{width:13px;height:13px;font-size:8px}#pontosExtrasPanel .pe-marker.found{width:17px;height:17px;font-size:9px}#pontosExtrasPanel .pe-period-controls{align-items:stretch}#pontosExtrasPanel .pe-period-controls label{flex:1 1 160px}#pontosExtrasPanel .pe-period-controls input[type=date]{width:100%;min-width:0}}
+
+/* V74.87 — Os marcadores acompanham a escala da planta em qualquer zoom.
+   A translação mantém o centro do marcador exatamente sobre a coordenada salva. */
+#pontosExtrasPanel .pe-map-inner > .pe-marker{
+  transform:translate(-50%,-50%) scale(var(--pe-map-zoom, 1));
+  transform-origin:center center;
+}
+
+/* V74.89: marcadores com aproximadamente metade da AREA dos originais (14px versus 20px), com o zoom proporcional mantido. */
