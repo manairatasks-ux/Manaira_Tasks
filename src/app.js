@@ -58,6 +58,7 @@ app.use('/api/orcamentos',orcamentosRoutes);
 app.use('/api/pitstop',pitstopRoutes);
 app.use('/api/pontos-extras',pontosExtrasRoutes);
 app.use('/api/pontos-sazonais',require('./modules/pontos-sazonais/routes'));
+app.use('/api/conferencia-diaria',require('./modules/conferencia-diaria/routes'));
 app.use('/api/manaira-rotas',manairaRotasRoutes);
 app.use('/api/ecommerce-produtividade',ecommerceProdRoutes);
 app.use('/api/rh',rhRoutes);
