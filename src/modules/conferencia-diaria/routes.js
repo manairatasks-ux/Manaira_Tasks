@@ -4,6 +4,7 @@ const {pool,query}=require('../../db');
 const {auth}=require('../../middlewares/auth.middleware');
 const {requireModuleAccess}=require('../../middlewares/module-access.middleware');
 const {parse}=require('./parser');
+const {consultarLote}=require('./preco-atual.service');
 const router=express.Router();
 // MercoFlex emite estes PDFs em A4 retrato com TODOS os textos girados 90 graus.
 // Agrupar apenas pelo Y (como PDFs comuns) une produtos diferentes na mesma linha.
@@ -87,6 +88,19 @@ const codes=[...new Set(r.rows.flatMap(x=>[x.codigo,x.ean]).filter(Boolean))];le
 if(codes.length){const p=await query(`SELECT p.codigo_produto,c.codigo_ean,CASE WHEN p.fixo_id IS NOT NULL THEN 'fixo' ELSE 'sazonal' END tipo,COALESCE(f.codigo,s.codigo) ponto_codigo,COALESCE(f.localizacao,s.nome) ponto_nome FROM ps_produtos p LEFT JOIN pe_pontos f ON f.id=p.fixo_id LEFT JOIN ps_pontos s ON s.id=p.sazonal_id LEFT JOIN gz_catalogo_produtos c ON c.codigo_produto=p.codigo_produto WHERE (p.codigo_produto=ANY($1::text[]) OR c.codigo_ean=ANY($1::text[])) AND p.inicio<=$2 AND (p.fim IS NULL OR p.fim>=$2) AND (s.id IS NULL OR (s.ativo AND s.inicio<=$2 AND s.fim>=$2)) ORDER BY ponto_codigo`,[codes,d]);points=p.rows;}
 const lookup=new Map();for(const p of points){for(const k of [p.codigo_produto,p.codigo_ean].filter(Boolean)){if(!lookup.has(k))lookup.set(k,[]);const found=lookup.get(k);if(!found.some(x=>x.tipo===p.tipo&&x.ponto_codigo===p.ponto_codigo))found.push(p)}}
 res.json(r.rows.map(x=>({...x,pontos:lookup.get(x.codigo)||lookup.get(x.ean)||[]})))}));
+// Verificação sob demanda dos produtos ainda não conferidos. Usa o serviço existente
+// da Ponte GZ e não altera o preço de referência nem o status de conferência.
+router.post('/precos-atuais',wrap(async(req,res)=>{
+ const d=day(req.body?.data);
+ const ids=req.body?.ids;
+ if(!Array.isArray(ids)||ids.length<1||ids.length>15||!ids.every(v=>Number.isSafeInteger(Number(v))&&Number(v)>0))fail('Informe de 1 a 15 itens válidos.');
+ const unicos=[...new Set(ids.map(Number))];
+ const result=await query(`SELECT i.id,i.codigo,i.ean,i.preco_referencia FROM cd_itens i JOIN cd_lotes l ON l.id=i.lote_id WHERE l.data=$1 AND i.id=ANY($2::bigint[]) AND i.status='pendente'`,[d,unicos]);
+ const encontrados=new Set(result.rows.map(x=>Number(x.id)));
+ const precos=await consultarLote(result.rows);
+ res.set('Cache-Control','no-store');
+ res.json({resultados:precos,ignorados:unicos.filter(x=>!encontrados.has(x))});
+}));
 router.put('/item/:id',wrap(async(req,res)=>{const id=ident(req.params.id),b=req.body||{},status=String(b.status||'');if(!['pendente','conferido','divergente'].includes(status))fail('Situação inválida.');const obs=String(b.observacao||'').trim().slice(0,1200);let encontrado=null;if(b.preco_encontrado!==''&&b.preco_encontrado!=null){encontrado=Number(b.preco_encontrado);if(!Number.isFinite(encontrado)||encontrado<0||encontrado>999999)fail('Preço encontrado inválido.')}const antigo=await query('SELECT * FROM cd_itens WHERE id=$1',[id]);if(!antigo.rowCount)fail('Item não encontrado.',404);const updated=await query(`UPDATE cd_itens SET status=$1,preco_encontrado=$2,observacao=$3,conferido_por=$4,conferido_em=CASE WHEN $1='pendente' THEN NULL ELSE NOW() END WHERE id=$5 RETURNING *`,[status,encontrado,obs,status==='pendente'?null:req.user.id,id]);await query('INSERT INTO cd_historico(item_id,lote_id,usuario_id,acao,detalhes) VALUES($1,$2,$3,$4,$5::jsonb)',[id,antigo.rows[0].lote_id,req.user.id,status==='pendente'?'DESCONFERIR':'CONFERIR',JSON.stringify({responsavel_anterior:antigo.rows[0].conferido_por,conferido_em_anterior:antigo.rows[0].conferido_em,antes:antigo.rows[0].status,depois:status,preco_encontrado:encontrado,observacao:obs})]);res.json(updated.rows[0])}));
 const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:8*1024*1024,files:1},fileFilter:(req,file,cb)=>cb(null,file.mimetype==='application/pdf'||/\.pdf$/i.test(file.originalname))});
 router.post('/admin/importar',admin,upload.single('arquivo'),wrap(async(req,res)=>{const d=day(req.body.data),tipo=String(req.body.tipo||'');if(!types.includes(tipo))fail('Tipo de relatório inválido.');if(!req.file?.buffer?.subarray(0,5).equals(Buffer.from('%PDF-')))fail('Selecione um arquivo PDF válido.');const parsed=await pdf(req.file.buffer,{pagerender:renderPage});const lines=parse(parsed.text,tipo);const reportDate=String(parsed.text).match(/(?:Tabela de preço (?:alterados|promoção))[\s\S]{0,140}?(\d\d\/\d\d\/\d{4})/i);if(reportDate){const p=reportDate[1].split('/').reverse().join('-');if(p!==d)fail(`A data informada (${d}) é diferente da data impressa no relatório (${p}).`)}

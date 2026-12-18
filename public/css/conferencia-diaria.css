@@ -77,3 +77,30 @@
 #conferenciaDiariaPanel .cd-old-values{display:flex;flex-direction:column;gap:2px;font-size:14px;font-weight:500;color:#67798e;white-space:nowrap}
 #conferenciaDiariaPanel .cd-exit .cd-exit-current{font-size:20px;color:#193854;white-space:nowrap;font-weight:800}
 @media(max-width:800px){#conferenciaDiariaPanel .cd-row{grid-template-columns:10px minmax(0,1fr) auto}#conferenciaDiariaPanel .cd-row .cd-description{grid-column:2/4}#conferenciaDiariaPanel .cd-row .cd-price{grid-column:2/4}#conferenciaDiariaPanel .cd-row .cd-points{grid-column:2}#conferenciaDiariaPanel .cd-row .cd-actions{grid-column:3}}
+
+/* V74.104 — Situação do preço vigente na Ponte GZ (não confundir com status da conferência). */
+#conferenciaDiariaPanel .cd-refresh-prices{min-height:35px;padding:7px 10px;font-size:12px}
+#conferenciaDiariaPanel .cd-gz-progress{font-size:11px;color:#60758b;flex-basis:100%;line-height:1.3}
+#conferenciaDiariaPanel .cd-gz-indicator{display:inline-flex;align-items:center;justify-content:center;gap:5px;flex:none;max-width:120px;color:#ae3135;font-size:11px;white-space:normal}
+#conferenciaDiariaPanel .cd-gz-indicator small{font-size:11px;font-weight:700;line-height:1.15}
+#conferenciaDiariaPanel .cd-gz-dot{display:block;width:12px;height:12px;flex:none;border-radius:50%;border:1px solid #fff;box-shadow:0 0 0 1px #c5ced8;background:#a2afbe}
+#conferenciaDiariaPanel .cd-gz-dot.atualizado{background:#20a76a;box-shadow:0 0 0 1px #7acbaa}
+#conferenciaDiariaPanel .cd-gz-dot.desatualizado{background:#da3c45;box-shadow:0 0 0 1px #ed9ba1}
+#conferenciaDiariaPanel .cd-gz-dot.indisponivel{background:#929baa;box-shadow:0 0 0 1px #c6ced9}
+#conferenciaDiariaPanel .cd-gz-dot.verificando{background:#e5af3a;animation:cd-pulse 1.3s ease-in-out infinite}
+@keyframes cd-pulse{50%{opacity:.45}}
+#conferenciaDiariaPanel .cd-row .cd-actions{flex-wrap:wrap;max-width:240px}
+.cd-modal .cd-gz-diff{background:#fff0f0;border-left:3px solid #da3c45;padding:9px;border-radius:5px}
+.cd-modal .cd-gz-ok{background:#eefaf3;border-left:3px solid #20a76a;padding:9px;border-radius:5px}
+.cd-modal .cd-gz-unknown{background:#f1f4f7;border-left:3px solid #929baa;padding:9px;border-radius:5px}
+@media(max-width:800px){#conferenciaDiariaPanel .cd-row .cd-actions{max-width:none;min-width:0;justify-content:flex-end}#conferenciaDiariaPanel .cd-gz-indicator{max-width:100px}}
+
+/* Indicadores de preço independentes do estado da conferência. */
+#conferenciaDiariaPanel .cd-gz-legend{display:flex;align-items:center;gap:6px 16px;flex-wrap:wrap;flex-basis:100%;font-size:11px;color:#52697e}
+#conferenciaDiariaPanel .cd-gz-legend span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+#conferenciaDiariaPanel .cd-gz-legend .cd-gz-dot{width:9px;height:9px}
+#conferenciaDiariaPanel .cd-gz-legend .cd-gz-dot.verificando{animation:none}
+#conferenciaDiariaPanel .cd-gz-indicator small{white-space:nowrap}
+#conferenciaDiariaPanel .cd-gz-dot.atualizado{background:#1ba85d;box-shadow:0 0 0 1px #7acbaa,0 0 5px #1ba85d55}
+#conferenciaDiariaPanel .cd-gz-dot.desatualizado{background:#df3644;box-shadow:0 0 0 1px #ed9ba1,0 0 5px #df364455}
+@media(prefers-reduced-motion:reduce){#conferenciaDiariaPanel .cd-gz-dot.verificando{animation:none}}
