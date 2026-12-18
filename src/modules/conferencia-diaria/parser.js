@@ -33,8 +33,22 @@ function parse(text,tipo){
  if(!out.length)throw Error('Nenhum produto foi reconhecido neste PDF. Confira o layout do relatório.');
  if(tipo==='alterados'){
   // Duplicações de linha e alterações sucessivas: vale o último timestamp do dia.
-  const latest=new Map();for(const v of out){const key=chave(v),prior=latest.get(key);if(!prior||`${v.data_evento}T${v.hora}`>=`${prior.data_evento}T${prior.hora}`)latest.set(key,v)}
-  return [...latest.values()].sort((a,b)=>a.descricao.localeCompare(b.descricao,'pt-BR'));
+  // A impressão pode repetir a mesma linha. Manter somente eventos distintos,
+  // preservando toda a sequência cronológica de preços (e o último preço válido).
+  const grupos=new Map();
+  for(const v of out){
+   const key=chave(v);
+   if(!grupos.has(key))grupos.set(key,[]);
+   const items=grupos.get(key);
+   if(!items.some(e=>e.data_evento===v.data_evento&&e.hora===v.hora&&e.preco_terminal===v.preco_terminal))items.push(v);
+  }
+  const final=[];
+  for(const eventos of grupos.values()){
+   eventos.sort((a,b)=>`${a.data_evento}T${a.hora}`.localeCompare(`${b.data_evento}T${b.hora}`));
+   const ultimo=eventos[eventos.length-1];
+   final.push({...ultimo,historico_precos:eventos.map(e=>({preco:e.preco_terminal,data:e.data_evento,hora:e.hora,usuario:e.usuario||''}))});
+  }
+  return final.sort((a,b)=>a.descricao.localeCompare(b.descricao,'pt-BR'));
  }
  const map=new Map();out.forEach(v=>map.set(chave(v),v));return [...map.values()].sort((a,b)=>a.descricao.localeCompare(b.descricao,'pt-BR'));
 }

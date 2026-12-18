@@ -26,3 +26,6 @@ CREATE TABLE IF NOT EXISTS cd_config (
  alterado_por BIGINT,
  atualizado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- V74.96: sequência das alterações de preço, preservando importações anteriores.
+ALTER TABLE cd_itens ADD COLUMN IF NOT EXISTS historico_precos JSONB;

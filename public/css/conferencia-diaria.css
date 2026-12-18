@@ -2,3 +2,65 @@
 @media(max-width:800px){#conferenciaDiariaPanel .cd-shell{padding:12px}#conferenciaDiariaPanel .cd-head h2{font-size:22px}#conferenciaDiariaPanel .cd-row{flex-wrap:wrap}#conferenciaDiariaPanel .cd-description{flex-basis:calc(100% - 25px)}#conferenciaDiariaPanel .cd-price{margin-left:20px}#conferenciaDiariaPanel .cd-actions{margin-left:auto}#conferenciaDiariaPanel .cd-check{min-height:43px}#conferenciaDiariaPanel .cd-help{width:38px;height:38px}#conferenciaDiariaPanel .cd-filters>*{flex:1;min-width:125px}}@media(max-width:480px){#conferenciaDiariaPanel .cd-folder-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#conferenciaDiariaPanel .cd-folder{padding:12px}#conferenciaDiariaPanel .cd-row{padding:9px}#conferenciaDiariaPanel .cd-description strong{white-space:normal}}
 
 .cd-admin-heading{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px}.cd-admin-heading h3{margin-right:auto}.cd-admin-heading button{min-height:40px}.cd-admin-heading button[hidden]{display:none}
+
+/* V74.98 — Explorador horizontal e linhas compactas com histórico de preços. */
+#conferenciaDiariaPanel .cd-explorer{margin:14px 0 18px;min-width:0}
+#conferenciaDiariaPanel .cd-nav{display:flex;align-items:center;gap:6px;margin-bottom:10px}
+#conferenciaDiariaPanel .cd-nav>button{background:#fff;border:1px solid #d3dfe9;border-radius:5px;color:#193854;width:36px;height:38px;flex:none;font-size:21px}
+#conferenciaDiariaPanel .cd-nav>button:disabled{opacity:.35;cursor:default}
+#conferenciaDiariaPanel .cd-address{display:flex;align-items:center;gap:5px;flex:1;min-width:0;overflow-x:auto;white-space:nowrap;background:white;border:1px solid #d3dfe9;border-radius:5px;padding:5px 9px;min-height:38px;box-sizing:border-box}
+#conferenciaDiariaPanel .cd-address button{border:0;background:transparent;color:#193854;padding:5px;font-size:13px;white-space:nowrap}
+#conferenciaDiariaPanel .cd-address button:hover{background:#e5f0fc}
+#conferenciaDiariaPanel .cd-file-list{background:#fff;border:1px solid #d9e4ef;border-radius:5px;overflow:hidden;min-height:180px}
+#conferenciaDiariaPanel .cd-file-header,#conferenciaDiariaPanel .cd-folder-item{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(80px,.55fr);gap:10px;align-items:center;padding:10px 14px;text-align:left}
+#conferenciaDiariaPanel .cd-file-header{background:#eef4fa;font-weight:700;font-size:12px}
+#conferenciaDiariaPanel .cd-folder-item{width:100%;background:#fff;border:0;border-top:1px solid #e7edf4;color:#21405c;border-radius:0}
+#conferenciaDiariaPanel .cd-folder-item:hover,#conferenciaDiariaPanel .cd-folder-item:focus-visible{background:#e5f0fc}
+#conferenciaDiariaPanel .cd-folder-name{display:flex;align-items:center;gap:8px;min-width:0;font-size:14px}
+#conferenciaDiariaPanel .cd-folder-item small{color:#61748a;font-size:12px}
+#conferenciaDiariaPanel .cd-folder-item .cd-state{justify-self:start}
+#conferenciaDiariaPanel .cd-explorer-empty{padding:14px;color:#77879b;font-size:12px}
+#conferenciaDiariaPanel .cd-row-done{background:#e6f7eb;border-color:#9bd7b5}
+#conferenciaDiariaPanel .cd-row-done .cd-check{background:#168150}
+#conferenciaDiariaPanel .cd-row-divergent{background:#fff3f3;border-color:#efc6c6}
+#conferenciaDiariaPanel .cd-price{font-size:12px;min-width:190px;max-width:min(45%,420px);white-space:normal}
+#conferenciaDiariaPanel .cd-price-sequence small{display:block;color:#728295;font-size:10px;font-weight:500}
+#conferenciaDiariaPanel .cd-price-sequence strong{display:flex;flex-wrap:wrap;align-items:center;gap:4px;font-size:12px;line-height:1.6}
+#conferenciaDiariaPanel .cd-price-sequence .cd-arrow{color:#78869b}
+#conferenciaDiariaPanel .cd-promo-prices{display:flex;flex-wrap:wrap;align-items:center;gap:3px 10px;line-height:1.4}
+#conferenciaDiariaPanel .cd-promo-prices span{font-size:12px;color:#67798e;font-weight:500}
+#conferenciaDiariaPanel .cd-promo-prices strong{color:#0e633a;font-size:13px}
+#conferenciaDiariaPanel .cd-promo-prices small{flex-basis:100%;color:#61748a;font-size:10px;font-weight:500}
+#conferenciaDiariaPanel .cd-promo-prices .cd-exit-hint{color:#875a14}
+@media(max-width:800px){#conferenciaDiariaPanel .cd-price{margin-left:20px;min-width:0;max-width:100%}#conferenciaDiariaPanel .cd-file-header,#conferenciaDiariaPanel .cd-folder-item{padding:9px 6px;gap:5px}#conferenciaDiariaPanel .cd-nav{gap:3px}#conferenciaDiariaPanel .cd-nav>button{width:30px}}
+
+/* Explorer: isolated from the global vertical sidebar navigation. */
+#conferenciaDiariaPanel .cd-explorer{margin:0 0 8px;width:100%;min-width:0}
+#conferenciaDiariaPanel .cd-nav{display:flex;flex-direction:row;flex-wrap:nowrap;justify-content:flex-start;align-items:center;gap:3px;width:100%;min-width:0;max-height:none;overflow:visible;padding:0 0 5px;margin:0;box-sizing:border-box}
+#conferenciaDiariaPanel .cd-nav>button{display:inline-flex;align-items:center;justify-content:center;flex:0 0 28px;width:28px;height:28px;min-height:0;padding:0;margin:0;border:0;border-radius:3px;background:transparent;font-size:19px;line-height:1}
+#conferenciaDiariaPanel .cd-nav>button:hover:not(:disabled){background:#e5edf5}
+#conferenciaDiariaPanel .cd-address{flex:1 1 0;display:flex;flex-direction:row;flex-wrap:nowrap;justify-content:flex-start;align-items:center;min-width:0;min-height:28px;height:28px;padding:0 6px;gap:3px;border-radius:2px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+#conferenciaDiariaPanel .cd-address>*{flex:none}
+#conferenciaDiariaPanel .cd-address button{padding:2px 4px;min-height:0;margin:0;line-height:20px;font-weight:400;font-size:12px}
+#conferenciaDiariaPanel .cd-file-list{min-height:0;border-radius:2px}
+#conferenciaDiariaPanel .cd-file-header,#conferenciaDiariaPanel .cd-folder-item{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(80px,.55fr);padding:3px 9px;gap:8px;min-height:26px;box-sizing:border-box}
+#conferenciaDiariaPanel .cd-file-header{border-bottom:1px solid #d9e4ef;background:#f5f7fa}
+#conferenciaDiariaPanel .cd-folder-item{border-top:0;min-height:28px}
+#conferenciaDiariaPanel .cd-folder-name{font-size:13px;gap:6px}
+#conferenciaDiariaPanel .cd-folder-name strong{font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#conferenciaDiariaPanel .cd-folder-item .cd-state{padding:2px 6px;font-size:11px}
+
+/* V74.100 — padrão único para todos os tipos de conferência. */
+#conferenciaDiariaPanel .cd-row{display:grid;grid-template-columns:10px minmax(0, 1fr) minmax(0, 1.25fr) auto;gap:10px;min-height:64px;box-sizing:border-box}
+#conferenciaDiariaPanel .cd-row .cd-description{min-width:0}
+#conferenciaDiariaPanel .cd-row .cd-description strong{font-size:15px;white-space:normal;line-height:1.3;overflow-wrap:anywhere}
+#conferenciaDiariaPanel .cd-row .cd-description small{font-size:12px;line-height:1.35}
+#conferenciaDiariaPanel .cd-row .cd-price{min-width:0;max-width:none;margin:0;font-size:14px}
+#conferenciaDiariaPanel .cd-row .cd-promo-prices{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px}
+#conferenciaDiariaPanel .cd-row .cd-promo-values{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 9px}
+#conferenciaDiariaPanel .cd-row .cd-promo-values span{font-size:14px}
+#conferenciaDiariaPanel .cd-row .cd-promo-values strong,#conferenciaDiariaPanel .cd-row .cd-price-current strong{font-size:17px;white-space:nowrap;font-weight:800}
+#conferenciaDiariaPanel .cd-row .cd-promo-period{flex:0 1 auto;font-size:12px;line-height:1.35;white-space:nowrap}
+#conferenciaDiariaPanel .cd-row .cd-actions{justify-self:end;margin:0}
+@media(max-width:800px){#conferenciaDiariaPanel .cd-row{grid-template-columns:10px minmax(0,1fr) auto}#conferenciaDiariaPanel .cd-row .cd-description{grid-column:2 / 4}#conferenciaDiariaPanel .cd-row .cd-price{grid-column:2}#conferenciaDiariaPanel .cd-row .cd-actions{grid-column:3}}
+@media(max-width:480px){#conferenciaDiariaPanel .cd-row .cd-price{grid-column:2 / 4}#conferenciaDiariaPanel .cd-row .cd-actions{grid-column:2 / 4}}
