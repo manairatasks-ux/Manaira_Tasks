@@ -94,6 +94,7 @@ async function initDb() {
 
   // V71: Pontos Extras (tabelas independentes).
   await query(fs.readFileSync(path.join(__dirname, 'modules', 'pontos-extras', 'schema.sql'), 'utf8'));
+  await query(fs.readFileSync(path.join(__dirname, 'modules', 'pontos-sazonais', 'schema.sql'), 'utf8'));
 
   // V72: tabelas de roteirização do e-commerce.
   await query(fs.readFileSync(path.join(__dirname, 'modules', 'manaira-rotas', 'schema.sql'), 'utf8'));
@@ -153,6 +154,7 @@ async function initDb() {
       ('pitstop', 'Pit Stop', 'Registro fotográfico dos abastecimentos, histórico e relatórios PDF.', 110, TRUE),
       ('marketing', 'Marketing · Protótipo', 'Gestão de planos anuais e contrapartidas; dados locais demonstrativos.', 115, TRUE),
       ('pontos_extras', 'Pontos Extras', 'Mapa, fornecedores, contratos, pacotes e financeiro.', 120, TRUE),
+      ('pontos_sazonais', 'Pontos Sazonais', 'Mapa operacional, exposição de produtos e pontos temporários.', 125, TRUE),
       ('manaira_rotas', 'Manaíra Rotas', 'Roteirização do e-commerce, GPS e entregas.', 130, TRUE),
       ('ecommerce_produtividade', 'Produtividade E-commerce', 'Indicadores dos separadores por relatórios VIP.', 140, TRUE),
       ('scanntech', 'Scanntech', 'Análise de promoções, margem e controle de placas.', 150, TRUE),

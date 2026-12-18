@@ -217,6 +217,7 @@ function configurarMenuPorPerfil() {
   const onlineBoletos=temAcessoModulo('online_boletos');
   const financeiroBoletos=temAcessoModulo('financeiro_boletos');
   const pontosExtras = temAcessoModulo('pontos_extras');
+  const pontosSazonais = temAcessoModulo('pontos_sazonais');
   const marketing = temAcessoModulo('marketing');
   const produtosGz = temAcessoModulo('consulta_produtos');
   const monitorVendas = temAcessoModulo('monitor_vendas');
@@ -249,6 +250,7 @@ function configurarMenuPorPerfil() {
   $('cardOnlineBoletos')?.classList.toggle('hidden', !onlineBoletos);
   $('cardFinanceiroBoletos')?.classList.toggle('hidden', !financeiroBoletos);
   $('cardPontosExtras')?.classList.toggle('hidden', !pontosExtras);
+  $('cardPontosSazonais')?.classList.toggle('hidden', !pontosSazonais);
   $('cardMarketing')?.classList.toggle('hidden', !marketing);
   $('cardProdutosGz')?.classList.toggle('hidden', !produtosGz);
   $('cardMonitorSemVendas')?.classList.toggle('hidden', !monitorVendas);
@@ -321,7 +323,7 @@ function escapeHtml(text) {
 
 function setModule(module) {
   // Módulos que não alteravam a URL também precisam ter retorno pelo Android.
-  const implicitRoutes = new Set(['pontos-extras','marketing','manaira-rotas','ecommerce-produtividade','transferencias-avaria','online-boletos','financeiro-boletos','scanntech']);
+  const implicitRoutes = new Set(['pontos-extras','pontos-sazonais','marketing','manaira-rotas','ecommerce-produtividade','transferencias-avaria','online-boletos','financeiro-boletos','scanntech']);
   if (implicitRoutes.has(module) && typeof window.boardNavigate === 'function') window.boardNavigate('#' + module);
   state.module = module;
   $('activityMenu')?.classList.toggle('hidden', module !== 'atividades');
@@ -343,11 +345,12 @@ function setModule(module) {
   $('onlineBoletosMenu')?.classList.toggle('hidden', module !== 'online-boletos');
   $('financeiroBoletosMenu')?.classList.toggle('hidden', module !== 'financeiro-boletos');
   $('pontosExtrasMenu')?.classList.toggle('hidden', module !== 'pontos-extras');
+  $('pontosSazonaisMenu')?.classList.toggle('hidden', module !== 'pontos-sazonais');
   $('marketingMenu')?.classList.toggle('hidden', module !== 'marketing');
   $('produtosGzMenu')?.classList.toggle('hidden', module !== 'produtos-gz');
   $('cartazesMenu')?.classList.toggle('hidden', module !== 'cartazes');
   $('btnHome')?.classList.toggle('active', module === 'home');
-  const labels = { home: 'Central de módulos', atividades: 'Módulo Atividades', os: 'Módulo Ordem de Serviço', admin: 'Administração', almoxarifado: 'Módulo Almoxarifado', galpao: 'Módulo Galpão', 'pedidos-galpao': 'Pedidos ao Galpão', rh: 'Módulo Recursos Humanos', recebimento: 'Módulo Recebimento', cpd: 'Módulo CPD', orcamentos: 'Orçamentos', pitstop: 'Pit Stop', 'manaira-rotas': 'Manaíra Rotas', 'ecommerce-produtividade': 'Produtividade E-commerce', scanntech: 'Scanntech', 'transferencias-avaria':'Prevenção e Avaria', 'online-boletos':'Online', 'financeiro-boletos':'Financeiro', 'pontos-extras': 'Pontos Extras', marketing: 'Marketing · Protótipo', 'produtos-gz': 'Consulta de Produtos', cartazes: 'Módulo Cartazes', 'manaira-ia': 'Manaíra IA' };
+  const labels = { home: 'Central de módulos', atividades: 'Módulo Atividades', os: 'Módulo Ordem de Serviço', admin: 'Administração', almoxarifado: 'Módulo Almoxarifado', galpao: 'Módulo Galpão', 'pedidos-galpao': 'Pedidos ao Galpão', rh: 'Módulo Recursos Humanos', recebimento: 'Módulo Recebimento', cpd: 'Módulo CPD', orcamentos: 'Orçamentos', pitstop: 'Pit Stop', 'manaira-rotas': 'Manaíra Rotas', 'ecommerce-produtividade': 'Produtividade E-commerce', scanntech: 'Scanntech', 'transferencias-avaria':'Prevenção e Avaria', 'online-boletos':'Online', 'financeiro-boletos':'Financeiro', 'pontos-extras': 'Pontos Extras', 'pontos-sazonais': 'Pontos Sazonais', marketing: 'Marketing · Protótipo', 'produtos-gz': 'Consulta de Produtos', cartazes: 'Módulo Cartazes', 'manaira-ia': 'Manaíra IA' };
   if ($('moduleLabel')) $('moduleLabel').textContent = labels[module] || 'Manaíra Board';
 }
 
@@ -373,6 +376,7 @@ function setView(view) {
   const isTransferenciasAvaria=view==='transferencias-avaria';
   const isSolicitacoesBoletos=view==='online-boletos'||view==='financeiro-boletos';
   const isPontosExtras = view === 'pontos-extras';
+  const isPontosSazonais = view === 'pontos-sazonais';
   const isMarketing = view === 'marketing';
   const isProdutosGz = view === 'produtos-gz';
   const isCartazes = view === 'cartazes';
@@ -396,6 +400,7 @@ function setView(view) {
   $('transferenciasAvariaPanel')?.classList.toggle('hidden', !isTransferenciasAvaria);
   $('solicitacoesBoletosPanel')?.classList.toggle('hidden', !isSolicitacoesBoletos);
   $('pontosExtrasPanel')?.classList.toggle('hidden', !isPontosExtras);
+  $('pontosSazonaisPanel')?.classList.toggle('hidden', !isPontosSazonais);
   $('marketingPanel')?.classList.toggle('hidden', !isMarketing);
   $('produtosGzPanel')?.classList.toggle('hidden', !isProdutosGz);
   $('cartazesPanel')?.classList.toggle('hidden', !isCartazes);
@@ -539,7 +544,8 @@ async function init() {
     if (location.hash.startsWith('#almoxarifado') && temAcessoModulo('almoxarifado')) {
       const sub = location.hash.split('/')[1] || 'dashboard';
       await abrirAlmoxarifado(['dashboard','estoque','entrada','saida','historico','ajustes','uso-interno'].includes(sub) ? sub : 'dashboard');
-    } else if (location.hash === '#marketing' && temAcessoModulo('marketing')) window.abrirMarketing?.();
+    } else if (location.hash === '#pontos-sazonais' && temAcessoModulo('pontos_sazonais')) window.abrirPontosSazonais?.();
+    else if (location.hash === '#marketing' && temAcessoModulo('marketing')) window.abrirMarketing?.();
     else abrirHome();
   } catch {
     localStorage.removeItem('mb_token');
@@ -6884,6 +6890,8 @@ $('cardPitstop')?.addEventListener('click',()=>window.abrirPitstop());
 $('btnPitstop')?.addEventListener('click',()=>window.abrirPitstop());
 
 $('cardPontosExtras')?.addEventListener('click',()=>window.abrirPontosExtras());
+$('cardPontosSazonais')?.addEventListener('click',()=>window.abrirPontosSazonais());
+document.querySelectorAll('[data-ps-menu]').forEach(b=>b.addEventListener('click',()=>window.navegarPontosSazonais(b.dataset.psMenu)));
 document.querySelectorAll('[data-pe-menu]').forEach(button=>{
   button.addEventListener('click',()=>window.navegarPontosExtras(button.dataset.peMenu));
 });
