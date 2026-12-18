@@ -64,3 +64,16 @@
 #conferenciaDiariaPanel .cd-row .cd-actions{justify-self:end;margin:0}
 @media(max-width:800px){#conferenciaDiariaPanel .cd-row{grid-template-columns:10px minmax(0,1fr) auto}#conferenciaDiariaPanel .cd-row .cd-description{grid-column:2 / 4}#conferenciaDiariaPanel .cd-row .cd-price{grid-column:2}#conferenciaDiariaPanel .cd-row .cd-actions{grid-column:3}}
 @media(max-width:480px){#conferenciaDiariaPanel .cd-row .cd-price{grid-column:2 / 4}#conferenciaDiariaPanel .cd-row .cd-actions{grid-column:2 / 4}}
+/* V74.101 — tipos, pontos e saída de promoção */
+#conferenciaDiariaPanel .cd-row{grid-template-columns:10px minmax(0,1fr) minmax(0,1.3fr) minmax(75px,auto) auto}
+#conferenciaDiariaPanel .cd-type-alterados{--cd-type:#2169a8;background:#edf5ff;border-color:#c5dcf4}
+#conferenciaDiariaPanel .cd-type-entrando{--cd-type:#7950b5;background:#f3eefc;border-color:#d9c9ef}
+#conferenciaDiariaPanel .cd-type-saindo{--cd-type:#a15b0a;background:#fff3e4;border-color:#efd1a9}
+#conferenciaDiariaPanel .cd-row .cd-type-label{color:var(--cd-type);font-weight:700}
+#conferenciaDiariaPanel .cd-row .cd-dot.pendente{background:var(--cd-type)}
+#conferenciaDiariaPanel .cd-row.cd-row-done{background:#e6f7eb;border-color:#9bd7b5}
+#conferenciaDiariaPanel .cd-row.cd-row-divergent{background:#fff3f3;border-color:#efc6c6}
+#conferenciaDiariaPanel .cd-points{font-size:12px;font-weight:700;color:#405a70;max-width:110px}
+#conferenciaDiariaPanel .cd-old-values{display:flex;flex-direction:column;gap:2px;font-size:14px;font-weight:500;color:#67798e;white-space:nowrap}
+#conferenciaDiariaPanel .cd-exit .cd-exit-current{font-size:20px;color:#193854;white-space:nowrap;font-weight:800}
+@media(max-width:800px){#conferenciaDiariaPanel .cd-row{grid-template-columns:10px minmax(0,1fr) auto}#conferenciaDiariaPanel .cd-row .cd-description{grid-column:2/4}#conferenciaDiariaPanel .cd-row .cd-price{grid-column:2/4}#conferenciaDiariaPanel .cd-row .cd-points{grid-column:2}#conferenciaDiariaPanel .cd-row .cd-actions{grid-column:3}}
