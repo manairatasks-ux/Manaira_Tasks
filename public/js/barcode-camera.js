@@ -1,4 +1,4 @@
-/* V74.54 - Leitor unificado em tela cheia, para PITSTOP e Prevenção/Avaria. */
+/* V74.111 - Leitor unificado em tela cheia, utilizado também pela Consulta de Produtos. */
 (() => {
   let stream = null, timer = null, overlay = null, session = 0, recognizing = false;
   let onFound = null;
@@ -13,8 +13,9 @@
   }
   async function open(options = {}) {
     close();
-    if (!('BarcodeDetector' in window)) throw Error('Leitura automática não disponível neste navegador. Utilize o leitor físico ou digite o código.');
-    if (!navigator.mediaDevices?.getUserMedia) throw Error('Acesso à câmera indisponível neste dispositivo ou conexão.');
+    if (!window.isSecureContext) throw Error('A câmera requer HTTPS. Abra o Manaíra Board pelo endereço seguro.');
+    if (!navigator.mediaDevices?.getUserMedia) throw Error('Acesso à câmera indisponível neste dispositivo. Utilize o leitor físico ou digite o código.');
+    if (typeof window.BarcodeDetector !== 'function') throw Error('Leitura automática não disponível neste navegador. Use um navegador compatível (como Chrome no Android), o leitor físico ou digite o código.');
     const thisSession = session;
     onFound = options.onDetected;
     overlay = document.createElement('div');
@@ -31,12 +32,21 @@
     overlay.querySelector('.mb-camera-end').onclick = close;
     overlay.querySelector('.mb-camera-close').focus();
     try {
-      stream = await navigator.mediaDevices.getUserMedia({audio:false, video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}});
-      if (thisSession !== session) { stream.getTracks().forEach(t=>t.stop()); stream=null; return; }
+      const formatos = ['ean_13','ean_8','upc_a','upc_e','code_128','code_39'];
+      const suportados = typeof window.BarcodeDetector.getSupportedFormats === 'function'
+        ? await window.BarcodeDetector.getSupportedFormats() : formatos;
+      if (thisSession !== session) return;
+      const formatosAtivos = formatos.filter(f => suportados.includes(f));
+      if (!formatosAtivos.length) throw Error('O navegador não reconhece os formatos de código de barras de produtos.');
+      const detector = new window.BarcodeDetector({formats:formatosAtivos});
+      // Uma permissão atrasada pertence à sessão que a solicitou, nunca à próxima.
+      const media = await navigator.mediaDevices.getUserMedia({audio:false, video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}});
+      if (thisSession !== session) { media.getTracks().forEach(t=>t.stop()); return; }
+      stream = media;
       const video = overlay.querySelector('video');
-      video.srcObject = stream;
+      video.srcObject = media;
       await video.play();
-      const detector = new BarcodeDetector({formats:['ean_13','ean_8','upc_a','upc_e','code_128','code_39']});
+      if (thisSession !== session) return;
       const read = async () => {
         if (thisSession !== session || !stream || recognizing) return;
         try {
@@ -54,7 +64,7 @@
         if (thisSession === session && stream) timer = setTimeout(read, 220);
       };
       read();
-    } catch(err) { close(); throw err; }
+    } catch(err) { if (thisSession !== session) return; close(); throw err; }
   }
   document.addEventListener('keydown', event => { if (event.key === 'Escape' && overlay) {event.preventDefault();close();} });
   document.addEventListener('visibilitychange', () => { if (document.hidden) close(); });

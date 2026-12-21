@@ -358,6 +358,7 @@ function setModule(module) {
 }
 
 function setView(view) {
+  if (state.view === 'produtos-gz' && view !== 'produtos-gz' && $('prodGzForm')) window.ManairaBarcodeCamera?.close();
   state.view = view;
   const isHome = view === 'home';
   const isDashboard = view === 'dashboard';
@@ -461,6 +462,7 @@ function setView(view) {
 // Entrar num módulo cria uma entrada no histórico; trocar abas apenas substitui a URL.
 function boardNavigate(hash) {
   if (location.hash === hash) return;
+  if (location.hash === '#consulta-produtos') window.ManairaBarcodeCamera?.close();
   const old = location.hash || '#inicio';
   const grouping = h => h.replace(/^#/, '').split(/[\/-]/)[0];
   if (hash !== '#inicio' && (old === '#inicio' || grouping(old) !== grouping(hash))) {
@@ -3929,6 +3931,8 @@ function produtoGzNaoAtivo(p) {
   return Boolean(status) && status !== 'ATIVO';
 }
 
+let prodGzConsultaSeq = 0;
+
 function renderProdutosGz() {
   const panel = $('produtosGzPanel');
   const atual = state.produtoGzAtual;
@@ -3943,8 +3947,13 @@ function renderProdutosGz() {
             <option value="descricao">Descrição</option>
           </select>
           <input id="prodGzBusca" autocomplete="off" inputmode="search" placeholder="Ex.: 7894900010398" value="">
+          <button id="prodGzCamera" class="prod-gz-camera-btn" type="button" title="Ler código de barras pela câmera" aria-label="Ler código de barras pela câmera">
+            <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M8 9v6m3-6v6m3-6v6m2-6v6"/></svg>
+            <span>Ler código</span>
+          </button>
           <button type="submit">Consultar</button>
         </form>
+        <p id="prodGzCameraMsg" class="prod-gz-camera-msg" role="status" aria-live="polite" hidden></p>
         <div class="prod-gz-hint">Consulta somente leitura. Nenhuma informação é alterada na GZ.</div>
       </section>
       <div class="prod-gz-tabs">
@@ -3957,12 +3966,51 @@ function renderProdutosGz() {
 
   const tipo = $('prodGzTipo');
   const busca = $('prodGzBusca');
+  const form = $('prodGzForm');
+  const botaoCamera = $('prodGzCamera');
+  const cameraMsg = $('prodGzCameraMsg');
+  const limparAvisoCamera = () => { cameraMsg.hidden = true; cameraMsg.textContent = ''; };
+  const avisoCamera = msg => { cameraMsg.textContent = msg; cameraMsg.hidden = false; };
+  const telaAtiva = () => form.isConnected && $('prodGzForm') === form && state.module === 'produtos-gz' && state.view === 'produtos-gz' && !panel.classList.contains('hidden');
   tipo.onchange = () => {
     busca.placeholder = tipo.value === 'codigoBarras' ? 'Ex.: 7894900010398' : tipo.value === 'codigoInterno' ? 'Ex.: 5300' : 'Ex.: coca cola';
   };
-  $('prodGzForm').onsubmit = async (e) => {
+  form.onsubmit = async (e) => {
     e.preventDefault();
+    limparAvisoCamera();
     await consultarProdutoGz(tipo.value, busca.value.trim());
+  };
+  botaoCamera.onclick = async () => {
+    limparAvisoCamera();
+    if (!window.ManairaBarcodeCamera) {
+      avisoCamera('Leitor de câmera indisponível. Digite o código ou utilize o leitor físico.');
+      return;
+    }
+    botaoCamera.disabled = true;
+    try {
+      await window.ManairaBarcodeCamera.open({onDetected: async codigo => {
+        if (!telaAtiva()) return;
+        const valor = String(codigo ?? '').trim();
+        if (!valor) { avisoCamera('Código vazio. Tente novamente.'); return; }
+        // O código é texto: não remover zeros à esquerda nem converter a número.
+        tipo.value = 'codigoBarras';
+        tipo.onchange();
+        busca.value = valor;
+        limparAvisoCamera();
+        await consultarProdutoGz('codigoBarras', valor);
+      }});
+    } catch (err) {
+      if (!telaAtiva()) return;
+      const nomes = {
+        NotAllowedError: 'Acesso à câmera negado. Permita a câmera nas configurações do navegador ou use o leitor físico.',
+        NotFoundError: 'Nenhuma câmera encontrada. Conecte uma câmera ou use o leitor físico.',
+        NotReadableError: 'Não foi possível acessar a câmera. Verifique se ela está sendo usada por outro aplicativo.',
+        SecurityError: 'Câmera bloqueada. Abra o Manaíra Board em uma conexão HTTPS.'
+      };
+      avisoCamera(nomes[err?.name] || err?.message || 'Não foi possível abrir a câmera. Digite o código ou utilize o leitor físico.');
+    } finally {
+      if (telaAtiva()) botaoCamera.disabled = false;
+    }
   };
   $('prodGzTabResumo').onclick = () => abrirAbaResumoProdutoGz();
   if ($('prodGzTabVendas')) $('prodGzTabVendas').onclick = () => abrirAbaVendasProdutoGz();
@@ -4072,6 +4120,9 @@ function renderResultadosProdutoGz() {
 async function consultarProdutoGz(tipo, valor) {
   if (!valor) return alert('Informe um produto para pesquisar.');
   const conteudo = $('prodGzConteudo');
+  if (!conteudo) return;
+  const consultaId = ++prodGzConsultaSeq;
+  const vigente = () => consultaId === prodGzConsultaSeq && $('prodGzConteudo') === conteudo && state.view === 'produtos-gz';
   conteudo.innerHTML = '<div class="prod-gz-loading">Consultando a GZ...</div>';
   try {
     // Para pesquisas com vários termos, traz candidatos pelo primeiro termo e
@@ -4080,6 +4131,7 @@ async function consultarProdutoGz(tipo, valor) {
     const termoInicial = termos.length ? termos[0] : valor;
     const params = new URLSearchParams({ [tipo]: termoInicial });
     const data = await api(`/api/produtos-gz/consulta?${params.toString()}`);
+    if (!vigente()) return;
     const recebidos = Array.isArray(data.produtos) ? data.produtos : [];
     state.produtosGzResultados = tipo === 'descricao' ? recebidos.filter(p => correspondePesquisaProdutoGz(p, valor)) : recebidos;
     state.produtosGzPesquisa = valor;
@@ -4097,7 +4149,7 @@ async function consultarProdutoGz(tipo, valor) {
     renderResultadosProdutoGz();
     marcarAbaProdutoGz('resumo');
   } catch (err) {
-    conteudo.innerHTML = `<div class="prod-gz-empty"><strong>Não foi possível consultar.</strong><br>${escapeHtml(err.message)}</div>`;
+    if (vigente()) conteudo.innerHTML = `<div class="prod-gz-empty"><strong>Não foi possível consultar.</strong><br>${escapeHtml(err.message)}</div>`;
   }
 }
 
