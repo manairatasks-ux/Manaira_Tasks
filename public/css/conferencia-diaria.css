@@ -150,3 +150,5 @@
  #conferenciaDiariaPanel .cd-admin-filters label{flex:1 1 130px;min-width:0}
  .cd-admin-table{min-width:650px}
 }
+#conferenciaDiariaPanel .cd-preview-read-info{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;margin:0 0 14px;padding:10px 12px;background:#eaf1f7;color:#3c5268;border-radius:7px;font-size:12px;line-height:1.5}
+#conferenciaDiariaPanel .cd-preview-read-info span{display:inline-block}

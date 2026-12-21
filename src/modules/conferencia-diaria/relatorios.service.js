@@ -1,6 +1,6 @@
 'use strict';
 const crypto=require('crypto');
-const {parse,dataRelatorio}=require('./parser');
+const {analisarRelatorio,dataRelatorio,detectarTipoRelatorio}=require('./parser');
 const tipos=['alterados','entrando','saindo'];
 function fail(msg,status=400){const err=Error(msg);err.status=status;throw err}
 function itemRelatorio(v,tipo){
@@ -14,18 +14,19 @@ function itemRelatorio(v,tipo){
   usuario_alteracao:v.usuario||null,historico_precos:v.historico_precos||null
  };
 }
-async function prepararRelatorio(file,tipo,lerPdf){
- if(!tipos.includes(tipo))fail('Tipo de relatório inválido.');
+async function prepararRelatorio(file,_tipoInformado,lerPdf){
+ // A classificação vem do conteúdo do PDF, nunca do nome ou do select antigo.
  if(!file?.buffer?.subarray(0,5).equals(Buffer.from('%PDF-')))fail('Selecione um arquivo PDF válido.');
- let data,lines;
+ let data,resultado,tipo;
  try{
   const parsed=await lerPdf(file.buffer);
+  tipo=detectarTipoRelatorio(parsed.text);
   data=dataRelatorio(parsed.text,tipo);
-  lines=parse(parsed.text,tipo);
+  resultado=analisarRelatorio(parsed.text,tipo,data);
  }catch(err){fail(err.message||'Não foi possível interpretar o relatório.');}
  return {tipo,data,arquivo:String(file.originalname||'relatorio.pdf').slice(0,180),
   hash:crypto.createHash('sha256').update(tipo+'\0').update(file.buffer).digest('hex'),
-  itens:lines.map(v=>itemRelatorio(v,tipo))};
+  estatisticas:resultado.estatisticas,itens:resultado.itens.map(v=>itemRelatorio(v,tipo))};
 }
 const countsSql=`COUNT(i.id)::int AS itens,COUNT(i.id) FILTER(WHERE i.status='pendente')::int AS pendentes,
  COUNT(i.id) FILTER(WHERE i.status='conferido')::int AS conferidos,COUNT(i.id) FILTER(WHERE i.status='divergente')::int AS divergentes`;

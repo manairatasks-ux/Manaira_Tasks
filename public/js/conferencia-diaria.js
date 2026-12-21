@@ -1,4 +1,4 @@
-/* Manaíra Board V74.106 — Conferência Diária: verificação do preço vigente dos itens pendentes. */
+/* Manaíra Board V74.110 — Conferência Diária: verificação do preço vigente dos itens pendentes. */
 (()=>{'use strict';
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=v=>v==null?'—':Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL',minimumFractionDigits:2,maximumFractionDigits:3});
@@ -218,8 +218,8 @@ function adminUI(){
  const painel=$('cdConteudo');
  painel.innerHTML=`<div class="cd-admin cd-admin-manage">
   <div class="cd-admin-heading"><h3>Importar relatórios MercoFlex</h3><button type="button" class="cd-outline" id="cdAlterarSenha">Alterar senha</button><button type="button" class="cd-outline" id="cdRedefinirSenha" hidden>Redefinir senha (admin principal)</button></div>
-  <p class="cd-admin-instruction">Selecione um PDF para conferir os produtos e a data válida antes de salvar. A data é lida automaticamente do filtro do relatório.</p>
-  <form id="cdImport"><label>Tipo de relatório<select name="tipo">${Object.entries(tipos).map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select></label><label class="cd-upload">Arquivo PDF<input type="file" name="arquivo" accept=".pdf,application/pdf" required></label><button type="submit">Visualizar relatório</button></form>
+  <p class="cd-admin-instruction">Selecione um PDF para conferir os produtos antes de salvar. O tipo e a data válida são identificados automaticamente pelo conteúdo do relatório.</p>
+  <form id="cdImport"><label class="cd-upload">Arquivo PDF<input type="file" name="arquivo" accept=".pdf,application/pdf" required></label><button type="submit">Visualizar relatório</button></form>
   <div id="cdImportMsg" class="cd-admin-message" role="status"></div><div id="cdPrevia"></div>
  </div>
  <div class="cd-admin cd-admin-manage cd-admin-history">
@@ -234,14 +234,14 @@ function adminUI(){
  const ativo=()=>aba==='admin'&&$('cdImport')===f;
  function mensagem(el,texto,erro=false){el.textContent=texto;el.classList.toggle('erro',erro);}
  function invalidarPrevia(){++geracao;prev.innerHTML='';mensagem(msg,'');}
- f.elements.tipo.onchange=invalidarPrevia;
  f.elements.arquivo.onchange=invalidarPrevia;
- function travarImportacao(v){btn.disabled=v;f.elements.tipo.disabled=v;f.elements.arquivo.disabled=v;}
+ function travarImportacao(v){btn.disabled=v;f.elements.arquivo.disabled=v;}
  function mostrarPrevia(rel,arquivo){
   const existe=rel.existente,temConferencia=existe&&Number(existe.conferidos)+Number(existe.divergentes)>0;
   const avisoExistente=existe?temConferencia?`<div class="cd-alert erro">Já existe um relatório de ${date(rel.data)} com ${existe.conferidos} conferidos e ${existe.divergentes} divergências. Não será possível sobrescrever. Se for um relatório errado, exclua-o explicitamente na lista abaixo.</div>`:`<div class="cd-alert">Já existe um relatório neste dia e tipo, com ${existe.itens} produtos pendentes. Confirmar a substituição removerá o lote anterior.</div>`:'';
   prev.innerHTML=`<section class="cd-preview"><div class="cd-preview-heading"><div><h4>Prévia da importação</h4><span class="cd-preview-file">${esc(rel.arquivo)}</span></div><span class="cd-preview-badge">Ainda não salvo</span></div>
    <div class="cd-admin-summary"><div><small>Data válida</small><strong>${date(rel.data)}</strong></div><div><small>Tipo</small><strong>${esc(tipos[rel.tipo])}</strong></div><div><small>Produtos identificados</small><strong>${rel.itens.length}</strong></div></div>
+   ${rel.estatisticas?`<div class="cd-preview-read-info"><span>${rel.estatisticas.linhas_pdf} linhas lidas no PDF</span><span>${rel.estatisticas.duplicatas} repetições descartadas</span>${rel.tipo==='alterados'?`<span>${rel.estatisticas.registros_unicos} alterações únicas</span><span>${rel.estatisticas.produtos_multiplas_alteracoes} produtos com mais de uma alteração (último preço utilizado)</span>`:''}</div>`:''}
    ${avisoExistente}<label>Pesquisar na prévia<input type="search" id="cdPreviaBusca" placeholder="Código, EAN ou descrição"></label><div id="cdPreviaContagem" class="cd-count"></div><div id="cdPreviaItens"></div>
    <div class="cd-preview-actions"><button type="button" class="cd-outline" id="cdCancelarPrevia">Cancelar</button><button type="button" class="cd-admin-primary" id="cdConfirmarImportacao" ${temConferencia?'disabled':''}>${existe?'Confirmar substituição':'Confirmar importação'}</button></div></section>`;
   const pesquisar=()=>{
@@ -255,7 +255,7 @@ function adminUI(){
   confirmar.onclick=async()=>{
    if(temConferencia||!ativo())return;
    confirmar.disabled=true;$('cdCancelarPrevia').disabled=true;travarImportacao(true);mensagem(msg,'Salvando o relatório confirmado...');
-   const body=new FormData();body.append('tipo',rel.tipo);body.append('arquivo',arquivo);body.append('previa_hash',rel.hash);
+   const body=new FormData();body.append('arquivo',arquivo);body.append('previa_hash',rel.hash);
    if(existe){body.append('lote_esperado',String(existe.id));body.append('substituir','true');}
    try{
     const dados=await api('/admin/importar',{method:'POST',body},true);
@@ -271,7 +271,7 @@ function adminUI(){
   e.preventDefault();invalidarPrevia();
   const atual=geracao,arquivo=f.elements.arquivo.files[0],body=new FormData(f);
   if(!arquivo){mensagem(msg,'Selecione o PDF.',true);return;}
-  travarImportacao(true);mensagem(msg,'Lendo e preparando a prévia do PDF...');
+  travarImportacao(true);mensagem(msg,'Identificando tipo, data válida e produtos do PDF...');
   try{const rel=await api('/admin/previa',{method:'POST',body},true);if(ativo()&&atual===geracao){mensagem(msg,'Confira a prévia antes de confirmar.');mostrarPrevia(rel,arquivo);}}
   catch(err){if(ativo()&&atual===geracao)mensagem(msg,'Erro: '+err.message,true);}
   finally{if(ativo()&&atual===geracao)travarImportacao(false);}

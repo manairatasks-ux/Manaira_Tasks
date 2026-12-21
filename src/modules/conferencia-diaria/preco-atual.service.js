@@ -66,7 +66,7 @@ async function consultarItem(item,hoje=hojeLocal()){
     if(info.preco===null)return {...base,situacao:'indisponivel',motivo:'A GZ não informou um preço de terminal válido.'};
     const esperado=numero(item.preco_referencia);
     if(esperado===null)return {...base,situacao:'indisponivel',motivo:'O relatório não contém preço de referência válido.'};
-    return {...base,...info,preco_atual:info.preco,preco_referencia:esperado,situacao:Math.round(info.preco*100)===Math.round(esperado*100)?'atualizado':'desatualizado'};
+    return {...base,...info,preco_atual:info.preco,preco_referencia:esperado,situacao:Math.round(info.preco*1000)===Math.round(esperado*1000)?'atualizado':'desatualizado'};
   }catch(err){return {...base,situacao:'indisponivel',motivo:String(err.message||'Erro ao consultar a GZ.').slice(0,180)};}
 }
 async function consultarLote(items,{consultar=consultarItem,concorrencia=3}={}){

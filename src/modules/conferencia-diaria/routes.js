@@ -1,42 +1,12 @@
 'use strict';
-const express=require('express'),crypto=require('crypto'),multer=require('multer'),pdf=require('pdf-parse');
+const express=require('express'),crypto=require('crypto'),multer=require('multer');
 const {pool,query}=require('../../db');
 const {auth}=require('../../middlewares/auth.middleware');
 const {requireModuleAccess}=require('../../middlewares/module-access.middleware');
 const relatorios=require('./relatorios.service');
 const {consultarLote}=require('./preco-atual.service');
+const {lerPdf}=require('./pdf.service');
 const router=express.Router();
-// MercoFlex emite estes PDFs em A4 retrato com TODOS os textos girados 90 graus.
-// Agrupar apenas pelo Y (como PDFs comuns) une produtos diferentes na mesma linha.
-// Aqui detectamos a orientação pelo vetor da fonte, reconstruindo linhas pelo eixo
-// correto, mantendo códigos, descrição, preços, datas e usuário na ordem da tabela.
-async function renderPage(page){
- const content=await page.getTextContent({normalizeWhitespace:false,disableCombineTextItems:false});
- const items=content.items.filter(i=>typeof i.str==='string'&&i.str.trim());
- const rotated=items.filter(i=>Math.abs(i.transform?.[1]||0)>Math.abs(i.transform?.[0]||0)).length>items.length/2;
- const rows=[];
- for(const item of items){
-   const x=item.transform[4],y=item.transform[5];
-   // Girado: a linha é identificada por X, o conteúdo percorre Y em ordem inversa.
-   const rowPosition=rotated?x:y;
-   let row=rows.find(r=>Math.abs(r.pos-rowPosition)<2.2);
-   if(!row){row={pos:rowPosition,items:[]};rows.push(row)}
-   row.items.push({x,y,width:item.width||0,text:item.str});
- }
- rows.sort((a,b)=>rotated?a.pos-b.pos:b.pos-a.pos);
- return rows.map(row=>{
-   const ordered=row.items.sort((a,b)=>rotated?a.y-b.y:a.x-b.x);
-   let output='',end=null;
-   for(const t of ordered){
-     const start=rotated?t.y:t.x;
-     const gap=end===null?0:start-end;
-     if(end!==null)output+=gap>2?' '.repeat(Math.min(34,Math.max(1,Math.round(gap/2.5)))):' ';
-     output+=t.text.trim();end=start+t.width;
-   }
-   return output.trim();
- }).join('\n');
-}
-
 router.use(auth,requireModuleAccess('conferencia_diaria'));
 const wrap=fn=>(req,res,next)=>Promise.resolve(fn(req,res)).catch(next);
 function fail(msg,code=400){const e=Error(msg);e.status=code;throw e}
@@ -118,7 +88,6 @@ router.put('/item/:id',wrap(async(req,res)=>{
  res.json(updated);
 })); 
 const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:8*1024*1024,files:1},fileFilter:(req,file,cb)=>cb(null,file.mimetype==='application/pdf'||/\.pdf$/i.test(file.originalname))});
-const lerPdf=buffer=>pdf(buffer,{pagerender:renderPage});
 const preparar=req=>relatorios.prepararRelatorio(req.file,String(req.body?.tipo||''),lerPdf);
 router.post('/admin/previa',admin,upload.single('arquivo'),wrap(async(req,res)=>{
  const rel=await preparar(req);
