@@ -104,3 +104,49 @@
 #conferenciaDiariaPanel .cd-gz-dot.atualizado{background:#1ba85d;box-shadow:0 0 0 1px #7acbaa,0 0 5px #1ba85d55}
 #conferenciaDiariaPanel .cd-gz-dot.desatualizado{background:#df3644;box-shadow:0 0 0 1px #ed9ba1,0 0 5px #df364455}
 @media(prefers-reduced-motion:reduce){#conferenciaDiariaPanel .cd-gz-dot.verificando{animation:none}}
+
+/* V74.106 — administração, prévia e gestão de relatórios. */
+#conferenciaDiariaPanel .cd-admin-manage{margin-bottom:16px;box-sizing:border-box}
+#conferenciaDiariaPanel .cd-admin-instruction{color:#60758b;line-height:1.55;margin:12px 0 18px}
+#conferenciaDiariaPanel .cd-admin-message{margin:10px 0;color:#196845;font-size:13px;min-height:0}
+#conferenciaDiariaPanel .cd-admin-message.erro{color:#ae3135}
+#conferenciaDiariaPanel .cd-preview{border:1px solid #d5e2ed;border-radius:10px;background:#f8fafc;padding:16px;margin-top:16px}
+#conferenciaDiariaPanel .cd-preview-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+#conferenciaDiariaPanel .cd-preview-heading h4{margin:0 0 6px;font-size:17px}
+#conferenciaDiariaPanel .cd-preview-file{color:#60758b;overflow-wrap:anywhere}
+#conferenciaDiariaPanel .cd-preview-badge{background:#ffefc9;border-radius:16px;padding:6px 10px;color:#845b13;font-weight:700;font-size:12px}
+#conferenciaDiariaPanel .cd-admin-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:14px 0}
+#conferenciaDiariaPanel .cd-admin-summary>div{display:flex;flex-direction:column;gap:5px;background:white;border:1px solid #d9e5ef;border-radius:8px;padding:12px}
+#conferenciaDiariaPanel .cd-admin-summary small{color:#60758b;font-size:12px}
+#conferenciaDiariaPanel .cd-admin-summary strong{color:#123a54;font-size:15px;overflow-wrap:anywhere}
+.cd-admin-table-scroll{max-height:440px;overflow:auto;border:1px solid #deE7ef;border-radius:8px;background:white}
+.cd-admin-table{border-collapse:separate;border-spacing:0;width:100%;font-size:13px;text-align:left;color:#193854}
+.cd-admin-table th,.cd-admin-table td{padding:10px 12px;border-bottom:1px solid #e1e9f1;vertical-align:middle}
+.cd-admin-table th{position:sticky;top:0;background:#edf3f8;color:#35546c;white-space:nowrap;font-size:12px;z-index:1}
+.cd-admin-table tbody tr:last-child td{border-bottom:none}
+.cd-admin-table tbody tr:hover{background:#f5f9fd}
+.cd-admin-table td small{display:block;color:#61758a;font-size:11px;margin-top:4px;line-height:1.45}
+.cd-admin-table .cd-price-reference{font-weight:800;color:#174b73;white-space:nowrap}
+.cd-admin-table .cd-file-name{max-width:280px;overflow-wrap:anywhere}
+.cd-admin-table .cd-admin-status{font-weight:700;white-space:nowrap}
+#conferenciaDiariaPanel .cd-preview-actions,#conferenciaDiariaPanel .cd-admin-row-actions,#conferenciaDiariaPanel .cd-admin-pages{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#conferenciaDiariaPanel .cd-preview-actions{justify-content:flex-end;margin-top:14px}
+#conferenciaDiariaPanel .cd-admin-primary{border:none;border-radius:8px;background:#146eb5;color:white;padding:11px 15px;font-weight:700}
+#conferenciaDiariaPanel .cd-admin-row-actions{flex-wrap:nowrap}
+#conferenciaDiariaPanel .cd-admin-row-actions .cd-outline{padding:7px 10px;font-size:12px}
+#conferenciaDiariaPanel .cd-danger,.cd-modal button.cd-danger{background:#b8283a;color:white;border:1px solid #b8283a;border-radius:8px;padding:8px 12px;font-size:12px;font-weight:700}
+#conferenciaDiariaPanel .cd-admin-filters{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;margin:14px 0}
+#conferenciaDiariaPanel .cd-admin-filters label{min-width:160px}
+#conferenciaDiariaPanel .cd-admin-pages{justify-content:space-between;margin-top:12px;font-size:12px;color:#60758b}
+#conferenciaDiariaPanel .cd-admin-pages>div{display:flex;gap:8px}
+#conferenciaDiariaPanel .cd-admin-manage button:disabled{opacity:.5;cursor:not-allowed}
+.cd-modal .cd-delete-confirm{flex-direction:row;align-items:center;gap:8px;line-height:1.4}
+.cd-modal .cd-delete-confirm input{width:18px;height:18px;min-height:18px;flex:none;accent-color:#b8283a}
+.cd-modal.cd-modal-report{width:min(1000px,95vw)}
+@media(max-width:650px){
+ #conferenciaDiariaPanel .cd-admin-manage{padding:13px}
+ #conferenciaDiariaPanel .cd-preview{padding:10px}
+ #conferenciaDiariaPanel .cd-admin-summary{grid-template-columns:1fr}
+ #conferenciaDiariaPanel .cd-admin-filters label{flex:1 1 130px;min-width:0}
+ .cd-admin-table{min-width:650px}
+}

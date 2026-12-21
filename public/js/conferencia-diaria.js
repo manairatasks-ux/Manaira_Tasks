@@ -1,4 +1,4 @@
-/* Manaíra Board V74.104 — Conferência Diária: verificação do preço vigente dos itens pendentes. */
+/* Manaíra Board V74.106 — Conferência Diária: verificação do preço vigente dos itens pendentes. */
 (()=>{'use strict';
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=v=>v==null?'—':Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL',minimumFractionDigits:2,maximumFractionDigits:3});
@@ -201,12 +201,131 @@ async function entrarAdmin(){
  const estado=await adminEstado();
  if(!estado.configurada){if(estado.administrador_principal)return criarSenha();return aviso('A senha da Conferência Diária ainda não foi criada. Solicite a configuração ao administrador principal.',true)}
  if(pin){try{await api('/admin/verificar',{method:'POST'},true);aba='admin';return abrir()}catch{pin=''}}
- const x=overlay(`<h3>Administração · Conferência Diária</h3><p>Informe a senha administrativa para importar os relatórios.</p><form id="cdPinForm"><label>Senha<input type="password" name="senha" autocomplete="current-password" required autofocus></label><div class="cd-buttons"><button type="button" data-close-cd>Cancelar</button><button type="submit">Entrar</button></div></form>${estado.administrador_principal?'<button type="button" id="cdRecuperarSenha" class="cd-outline">Esqueci a senha · Redefinir como administrador principal</button>':''}<p id="cdModalErro" class="cd-error"></p>`);
+ const x=overlay(`<h3>Administração · Conferência Diária</h3><p>Informe a senha administrativa para importar e gerenciar os relatórios.</p><form id="cdPinForm"><label>Senha<input type="password" name="senha" autocomplete="current-password" required autofocus></label><div class="cd-buttons"><button type="button" data-close-cd>Cancelar</button><button type="submit">Entrar</button></div></form>${estado.administrador_principal?'<button type="button" id="cdRecuperarSenha" class="cd-outline">Esqueci a senha · Redefinir como administrador principal</button>':''}<p id="cdModalErro" class="cd-error"></p>`);
  if(estado.administrador_principal)x.querySelector('#cdRecuperarSenha').onclick=()=>{x.remove();redefinirSenha()};
  x.querySelector('form').onsubmit=async e=>{e.preventDefault();pin=x.querySelector('[name=senha]').value;try{await api('/admin/verificar',{method:'POST'},true);x.remove();aba='admin';abrir()}catch(err){pin='';x.querySelector('#cdModalErro').textContent=err.message}};
  }catch(err){aviso(err.message,true)}
 }
-function adminUI(){$('cdConteudo').innerHTML=`<div class="cd-admin"><div class="cd-admin-heading"><h3>Importar relatórios MercoFlex</h3><button type="button" class="cd-outline" id="cdAlterarSenha">Alterar senha</button><button type="button" class="cd-outline" id="cdRedefinirSenha" hidden>Redefinir senha (admin principal)</button></div><p>Importe um PDF por vez. Os relatórios serão organizados automaticamente em Ano → Mês → Dia. Uma reimportação só é permitida se nenhum item do relatório tiver sido conferido.</p><form id="cdImport"><label>Data da conferência<input type="date" name="data" required value="${new Date().toLocaleDateString('en-CA')}"></label><label>Tipo de relatório<select name="tipo">${Object.entries(tipos).map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select></label><label class="cd-upload">Arquivo PDF<input type="file" name="arquivo" accept=".pdf,application/pdf" required></label><button type="submit">Importar relatório</button></form><p class="cd-help-note">Preços alterados: permanece somente a última alteração por código no dia. Promoções: usa sempre preço de terminal. O fim da promoção é mostrado para conferência física; confirme o momento da virada de preço na GZ.</p><div id="cdImportMsg" role="status"></div></div>`;$('cdAlterarSenha').onclick=alterarSenha;adminEstado().then(e=>{const b=$('cdRedefinirSenha');if(b&&e.administrador_principal){b.hidden=false;b.onclick=redefinirSenha}}).catch(()=>{});$('cdImport').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector('[type=submit]'),msg=$('cdImportMsg');b.disabled=true;msg.textContent='Importando e validando PDF...';try{const dados=await api('/admin/importar',{method:'POST',body:new FormData(f)},true);msg.textContent=`Relatório ${tipos[dados.tipo]} importado: ${dados.itens} produtos em ${date(dados.data)}.`;ano=Number(dados.data.slice(0,4));mes=Number(dados.data.slice(5,7));dia=dados.data}catch(err){msg.textContent='Erro: '+err.message}finally{b.disabled=false}}}
+function resumoLote(l){
+ return {itens:Number(l.itens||0),pendentes:Number(l.pendentes||0),conferidos:Number(l.conferidos||0),divergentes:Number(l.divergentes||0)};
+}
+function dataHoraAdmin(v){return v?new Date(v).toLocaleString('pt-BR'):'—'}
+function tabelaItensAdmin(itens,tipo,comStatus=false){
+ const promocao=tipo!=='alterados';
+ return `<div class="cd-admin-table-scroll"><table class="cd-admin-table cd-items-table"><thead><tr><th>Código / EAN</th><th>Produto</th><th>Preço de referência</th>${promocao?'<th>Normal terminal</th><th>Promocional terminal</th><th>Vigência</th>':'<th>Última alteração</th>'}${comStatus?'<th>Situação</th>':''}</tr></thead><tbody>${itens.map(v=>`<tr><td><b>${esc(v.codigo)}</b>${v.ean&&v.ean!==v.codigo?`<small>${esc(v.ean)}</small>`:''}</td><td>${esc(v.descricao)}</td><td class="cd-price-reference">${money(v.preco_referencia)}</td>${promocao?`<td>${money(v.preco_normal_terminal)}</td><td>${money(v.preco_promocional_terminal)}</td><td>${date(v.inicio_promocao)} – ${date(v.fim_promocao)}</td>`:`<td>${esc(v.alterado_em?String(v.alterado_em).slice(11,19):'—')}${v.usuario_alteracao?`<small>${esc(v.usuario_alteracao)}</small>`:''}</td>`}${comStatus?`<td>${esc(v.status)}</td>`:''}</tr>`).join('')||'<tr><td colspan="7">Nenhum produto encontrado.</td></tr>'}</tbody></table></div>`;
+}
+function adminUI(){
+ const painel=$('cdConteudo');
+ painel.innerHTML=`<div class="cd-admin cd-admin-manage">
+  <div class="cd-admin-heading"><h3>Importar relatórios MercoFlex</h3><button type="button" class="cd-outline" id="cdAlterarSenha">Alterar senha</button><button type="button" class="cd-outline" id="cdRedefinirSenha" hidden>Redefinir senha (admin principal)</button></div>
+  <p class="cd-admin-instruction">Selecione um PDF para conferir os produtos e a data válida antes de salvar. A data é lida automaticamente do filtro do relatório.</p>
+  <form id="cdImport"><label>Tipo de relatório<select name="tipo">${Object.entries(tipos).map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select></label><label class="cd-upload">Arquivo PDF<input type="file" name="arquivo" accept=".pdf,application/pdf" required></label><button type="submit">Visualizar relatório</button></form>
+  <div id="cdImportMsg" class="cd-admin-message" role="status"></div><div id="cdPrevia"></div>
+ </div>
+ <div class="cd-admin cd-admin-manage cd-admin-history">
+  <div class="cd-admin-heading"><h3>Relatórios importados</h3><button id="cdAtualizarRelatorios" class="cd-outline" type="button">⟳ Atualizar</button></div>
+  <div class="cd-admin-filters"><label>Mês<input type="month" id="cdRelMes"></label><label>Tipo<select id="cdRelTipo"><option value="">Todos os tipos</option>${Object.entries(tipos).map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select></label><button type="button" id="cdRelLimpar" class="cd-outline">Limpar filtros</button></div>
+  <div id="cdRelMsg" class="cd-admin-message" role="status"></div><div id="cdRelLista"></div><div id="cdRelPaginacao" class="cd-admin-pages"></div>
+ </div>`;
+ $('cdAlterarSenha').onclick=alterarSenha;
+ adminEstado().then(e=>{const b=$('cdRedefinirSenha');if(b&&e.administrador_principal){b.hidden=false;b.onclick=redefinirSenha}}).catch(()=>{});
+ const f=$('cdImport'),msg=$('cdImportMsg'),prev=$('cdPrevia'),btn=f.querySelector('[type=submit]');
+ let geracao=0,reqLista=0,pagina=1;
+ const ativo=()=>aba==='admin'&&$('cdImport')===f;
+ function mensagem(el,texto,erro=false){el.textContent=texto;el.classList.toggle('erro',erro);}
+ function invalidarPrevia(){++geracao;prev.innerHTML='';mensagem(msg,'');}
+ f.elements.tipo.onchange=invalidarPrevia;
+ f.elements.arquivo.onchange=invalidarPrevia;
+ function travarImportacao(v){btn.disabled=v;f.elements.tipo.disabled=v;f.elements.arquivo.disabled=v;}
+ function mostrarPrevia(rel,arquivo){
+  const existe=rel.existente,temConferencia=existe&&Number(existe.conferidos)+Number(existe.divergentes)>0;
+  const avisoExistente=existe?temConferencia?`<div class="cd-alert erro">Já existe um relatório de ${date(rel.data)} com ${existe.conferidos} conferidos e ${existe.divergentes} divergências. Não será possível sobrescrever. Se for um relatório errado, exclua-o explicitamente na lista abaixo.</div>`:`<div class="cd-alert">Já existe um relatório neste dia e tipo, com ${existe.itens} produtos pendentes. Confirmar a substituição removerá o lote anterior.</div>`:'';
+  prev.innerHTML=`<section class="cd-preview"><div class="cd-preview-heading"><div><h4>Prévia da importação</h4><span class="cd-preview-file">${esc(rel.arquivo)}</span></div><span class="cd-preview-badge">Ainda não salvo</span></div>
+   <div class="cd-admin-summary"><div><small>Data válida</small><strong>${date(rel.data)}</strong></div><div><small>Tipo</small><strong>${esc(tipos[rel.tipo])}</strong></div><div><small>Produtos identificados</small><strong>${rel.itens.length}</strong></div></div>
+   ${avisoExistente}<label>Pesquisar na prévia<input type="search" id="cdPreviaBusca" placeholder="Código, EAN ou descrição"></label><div id="cdPreviaContagem" class="cd-count"></div><div id="cdPreviaItens"></div>
+   <div class="cd-preview-actions"><button type="button" class="cd-outline" id="cdCancelarPrevia">Cancelar</button><button type="button" class="cd-admin-primary" id="cdConfirmarImportacao" ${temConferencia?'disabled':''}>${existe?'Confirmar substituição':'Confirmar importação'}</button></div></section>`;
+  const pesquisar=()=>{
+   const q=$('cdPreviaBusca').value.trim().toLowerCase();
+   const itens=rel.itens.filter(v=>!q||[v.codigo,v.ean,v.descricao].some(x=>String(x||'').toLowerCase().includes(q)));
+   $('cdPreviaContagem').textContent=`${itens.length} de ${rel.itens.length} produtos`;$('cdPreviaItens').innerHTML=tabelaItensAdmin(itens,rel.tipo);
+  };
+  pesquisar();$('cdPreviaBusca').oninput=pesquisar;
+  $('cdCancelarPrevia').onclick=()=>{invalidarPrevia();mensagem(msg,'Prévia cancelada. Nenhum produto foi salvo.');};
+  const confirmar=$('cdConfirmarImportacao');
+  confirmar.onclick=async()=>{
+   if(temConferencia||!ativo())return;
+   confirmar.disabled=true;$('cdCancelarPrevia').disabled=true;travarImportacao(true);mensagem(msg,'Salvando o relatório confirmado...');
+   const body=new FormData();body.append('tipo',rel.tipo);body.append('arquivo',arquivo);body.append('previa_hash',rel.hash);
+   if(existe){body.append('lote_esperado',String(existe.id));body.append('substituir','true');}
+   try{
+    const dados=await api('/admin/importar',{method:'POST',body},true);
+    if(!ativo())return;
+    invalidarPrevia();f.elements.arquivo.value='';mensagem(msg,`Relatório salvo: ${dados.itens} produtos na data válida de ${date(dados.data)}.`);
+    ano=Number(dados.data.slice(0,4));mes=Number(dados.data.slice(5,7));dia=dados.data;
+    pagina=1;await carregarRelatorios();
+   }catch(err){if(ativo()){mensagem(msg,'Erro: '+err.message,true);confirmar.disabled=false;$('cdCancelarPrevia').disabled=false;}}
+   finally{if(ativo())travarImportacao(false);}
+  };
+ }
+ f.onsubmit=async e=>{
+  e.preventDefault();invalidarPrevia();
+  const atual=geracao,arquivo=f.elements.arquivo.files[0],body=new FormData(f);
+  if(!arquivo){mensagem(msg,'Selecione o PDF.',true);return;}
+  travarImportacao(true);mensagem(msg,'Lendo e preparando a prévia do PDF...');
+  try{const rel=await api('/admin/previa',{method:'POST',body},true);if(ativo()&&atual===geracao){mensagem(msg,'Confira a prévia antes de confirmar.');mostrarPrevia(rel,arquivo);}}
+  catch(err){if(ativo()&&atual===geracao)mensagem(msg,'Erro: '+err.message,true);}
+  finally{if(ativo()&&atual===geracao)travarImportacao(false);}
+ };
+ async function abrirRelatorio(l){
+  const x=overlay('<h3>Relatório importado</h3><p>Carregando produtos...</p><div class="cd-buttons"><button data-close-cd>Fechar</button></div>');
+  try{
+   const rel=await api('/admin/relatorios/'+encodeURIComponent(l.id),{},true);
+   x.querySelector('.cd-modal').classList.add('cd-modal-report');
+   x.querySelector('.cd-modal-body').innerHTML=`<h3>${esc(tipos[rel.tipo])} — ${date(rel.data)}</h3><p>${esc(rel.arquivo||'Sem nome de arquivo')} · ${rel.itens} produtos</p>${tabelaItensAdmin(rel.itens_detalhes,rel.tipo,true)}<div class="cd-buttons"><button data-close-cd>Fechar</button></div>`;
+  }catch(err){x.querySelector('.cd-modal-body').innerHTML=`<h3>Relatório importado</h3><p class="cd-error">${esc(err.message)}</p><div class="cd-buttons"><button data-close-cd>Fechar</button></div>`;}
+ }
+ function confirmarExclusao(l){
+  const resumo=resumoLote(l),jaConferidos=resumo.conferidos+resumo.divergentes;
+  const x=overlay(`<h3>Excluir relatório?</h3><p><b>${esc(tipos[l.tipo])} — ${date(l.data)}</b></p><p>${esc(l.arquivo||'Sem nome de arquivo')}</p><p>${resumo.itens} produtos · ${resumo.pendentes} pendentes · ${resumo.conferidos} conferidos · ${resumo.divergentes} divergências.</p>
+   ${jaConferidos?'<p class="cd-alert erro">Atenção: este relatório possui produtos já conferidos ou divergentes. Eles também serão removidos da conferência operacional.</p>':''}
+   <p>A exclusão remove todos os itens deste relatório, sem afetar os outros relatórios do dia. O histórico de auditoria será preservado.</p>
+   <form><label>Motivo da exclusão<textarea name="motivo" rows="2" maxlength="500" placeholder="Ex.: relatório importado na data incorreta" required></textarea></label>
+   <label class="cd-delete-confirm"><input type="checkbox" name="confirmar" required> Confirmo a exclusão deste relatório e de todos os seus itens.</label>
+   <div class="cd-buttons"><button type="button" data-close-cd>Cancelar</button><button type="submit" class="cd-danger">Excluir relatório</button></div></form><p class="cd-error" role="alert"></p>`);
+  const form=x.querySelector('form'),b=form.querySelector('[type=submit]');
+  form.onsubmit=async e=>{
+   e.preventDefault();b.disabled=true;
+   try{await api('/admin/relatorios/'+encodeURIComponent(l.id),{method:'DELETE',body:JSON.stringify({confirmar:form.elements.confirmar.checked,motivo:form.elements.motivo.value,resumo})},true);
+    x.remove();if(ativo()){mensagem($('cdRelMsg'),'Relatório excluído com sucesso.');await carregarRelatorios(true);}
+   }catch(err){x.querySelector('.cd-error').textContent=err.message;if(ativo())await carregarRelatorios(false);}
+   finally{b.disabled=false;}
+  };
+ }
+ async function carregarRelatorios(preservarMsg=false){
+  if(!ativo())return;
+  const token=++reqLista,area=$('cdRelLista'),relMsg=$('cdRelMsg'),pag=$('cdRelPaginacao');
+  const params=new URLSearchParams({pagina:String(pagina)});
+  if($('cdRelMes').value)params.set('mes',$('cdRelMes').value);
+  if($('cdRelTipo').value)params.set('tipo',$('cdRelTipo').value);
+  area.innerHTML='<p class="cd-count">Carregando relatórios...</p>';pag.innerHTML='';
+  if(!preservarMsg)mensagem(relMsg,'');
+  try{
+   const dados=await api('/admin/relatorios?'+params,{},true);if(!ativo()||token!==reqLista)return;
+   pagina=dados.pagina;
+   const rows=dados.relatorios;
+   area.innerHTML=rows.length?`<div class="cd-admin-table-scroll"><table class="cd-admin-table"><thead><tr><th>Data válida / tipo</th><th>Arquivo / importação</th><th>Produtos</th><th>Conferência</th><th>Ações</th></tr></thead><tbody>${rows.map((l,i)=>`<tr><td><b>${date(l.data)}</b><small>${esc(tipos[l.tipo])}</small></td><td class="cd-file-name">${esc(l.arquivo||'—')}<small>${esc(dataHoraAdmin(l.importado_em))} · ${esc(l.importado_nome||'—')}</small></td><td>${l.itens}</td><td><span class="cd-admin-status">${l.pendentes} pendentes</span><small>${l.conferidos} conferidos · ${l.divergentes} divergências</small></td><td><div class="cd-admin-row-actions"><button class="cd-outline" type="button" data-rel-ver="${i}">Visualizar</button><button type="button" class="cd-danger" data-rel-excluir="${i}">Excluir</button></div></td></tr>`).join('')}</tbody></table></div>`:'<p class="cd-count">Nenhum relatório importado para os filtros selecionados.</p>';
+   area.querySelectorAll('[data-rel-ver]').forEach(b=>b.onclick=()=>abrirRelatorio(rows[Number(b.dataset.relVer)]));
+   area.querySelectorAll('[data-rel-excluir]').forEach(b=>b.onclick=()=>confirmarExclusao(rows[Number(b.dataset.relExcluir)]));
+   const paginas=Math.max(1,Math.ceil(dados.total/dados.limite));
+   pag.innerHTML=`<span>${dados.total} relatório(s) · Página ${pagina} de ${paginas}</span><div><button class="cd-outline" type="button" id="cdRelAnterior" ${pagina<=1?'disabled':''}>Anterior</button><button class="cd-outline" type="button" id="cdRelProximo" ${pagina>=paginas?'disabled':''}>Próximo</button></div>`;
+   $('cdRelAnterior').onclick=()=>{pagina--;void carregarRelatorios();};$('cdRelProximo').onclick=()=>{pagina++;void carregarRelatorios();};
+  }catch(err){if(ativo()&&token===reqLista){area.innerHTML='';mensagem(relMsg,'Erro: '+err.message,true);}}
+ }
+ $('cdAtualizarRelatorios').onclick=()=>void carregarRelatorios();
+ $('cdRelMes').onchange=$('cdRelTipo').onchange=()=>{pagina=1;void carregarRelatorios();};
+ $('cdRelLimpar').onclick=()=>{$('cdRelMes').value='';$('cdRelTipo').value='';pagina=1;void carregarRelatorios();};
+ void carregarRelatorios();
+}
 window.addEventListener('hashchange',()=>{if(location.hash!=='#conferencia-diaria'){cancelarVerificacao();++navegacaoId;}});
 window.abrirConferenciaDiaria=()=>{if(typeof exigirModulo==='function'&&!exigirModulo('conferencia_diaria','Conferência Diária'))return;setModule('conferencia-diaria');setView('conferencia-diaria');abrir()};
 })();

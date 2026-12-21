@@ -3,6 +3,38 @@
 const dataIso=s=>{const m=String(s||'').match(/^(\d{2})\/(\d{2})\/(\d{4})$/);return m?`${m[3]}-${m[2]}-${m[1]}`:null};
 const dinheiro=s=>{const n=Number(String(s||'').replace(/\./g,'').replace(',','.'));return Number.isFinite(n)?Math.round(n*100)/100:null};
 const chave=p=>p.codigo||p.ean;
+// A data válida da conferência é a dos filtros da emissão, nunca a data
+// impressa no canto superior do PDF (que registra somente quando foi gerado).
+function dataRelatorio(text,tipo){
+ const filtros={alterados:'periodo',entrando:'entrando\\s+na\\s+promocao',saindo:'saindo\\s+da\\s+promocao'};
+ const filtro=filtros[tipo];
+ if(!filtro)throw Error('Tipo de relatório inválido.');
+ const normalizado=String(text||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\u00a0/g,' ');
+ const regex=new RegExp('\\b'+filtro+'\\s*(>=|<=|≥|≤|=)\\s*(\\d{2}\\s*\\/\\s*\\d{2}\\s*\\/\\s*\\d{4})(?!\\d)','g');
+ const limites={inicio:new Set(),fim:new Set(),exatos:new Set()};
+ for(const m of normalizado.matchAll(regex)){
+  const d=dataIso(m[2].replace(/\s/g,''));
+  const dt=d?new Date(d+'T12:00:00Z'):null;
+  if(!dt||!Number.isFinite(dt.getTime())||dt.toISOString().slice(0,10)!==d)
+   throw Error('O filtro do relatório contém uma data inválida.');
+  if(m[1]==='>='||m[1]==='≥')limites.inicio.add(d);
+  else if(m[1]==='<='||m[1]==='≤')limites.fim.add(d);
+  else limites.exatos.add(d);
+ }
+ // A conferência é diária; não misturar vários dias no mesmo lote.
+ if(limites.inicio.size||limites.fim.size){
+  if(!limites.inicio.size||!limites.fim.size)
+   throw Error('Não foi possível identificar as duas datas do filtro do relatório. Gere o PDF com início e término no mesmo dia.');
+  const datas=new Set([...limites.inicio,...limites.fim,...limites.exatos]);
+  if(datas.size!==1)
+   throw Error('O filtro do relatório abrange datas diferentes. Gere um PDF para cada dia de conferência.');
+  return [...datas][0];
+ }
+ if(limites.exatos.size===1)return [...limites.exatos][0];
+ if(limites.exatos.size>1)throw Error('O filtro do relatório contém datas diferentes. Gere um PDF para cada dia de conferência.');
+ throw Error('Não foi possível identificar a data válida no filtro do relatório. Confira se o PDF contém o período selecionado.');
+}
+
 function parse(text,tipo){
  if(!['alterados','entrando','saindo'].includes(tipo))throw Error('Tipo inválido.');
  const raw=String(text||'').replace(/\r/g,'');
@@ -52,4 +84,4 @@ function parse(text,tipo){
  }
  const map=new Map();out.forEach(v=>map.set(chave(v),v));return [...map.values()].sort((a,b)=>a.descricao.localeCompare(b.descricao,'pt-BR'));
 }
-module.exports={parse,dataIso,dinheiro};
+module.exports={parse,dataIso,dinheiro,dataRelatorio};

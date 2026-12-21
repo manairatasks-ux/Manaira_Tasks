@@ -3,7 +3,7 @@ const express=require('express'),crypto=require('crypto'),multer=require('multer
 const {pool,query}=require('../../db');
 const {auth}=require('../../middlewares/auth.middleware');
 const {requireModuleAccess}=require('../../middlewares/module-access.middleware');
-const {parse}=require('./parser');
+const relatorios=require('./relatorios.service');
 const {consultarLote}=require('./preco-atual.service');
 const router=express.Router();
 // MercoFlex emite estes PDFs em A4 retrato com TODOS os textos girados 90 graus.
@@ -101,9 +101,42 @@ router.post('/precos-atuais',wrap(async(req,res)=>{
  res.set('Cache-Control','no-store');
  res.json({resultados:precos,ignorados:unicos.filter(x=>!encontrados.has(x))});
 }));
-router.put('/item/:id',wrap(async(req,res)=>{const id=ident(req.params.id),b=req.body||{},status=String(b.status||'');if(!['pendente','conferido','divergente'].includes(status))fail('Situação inválida.');const obs=String(b.observacao||'').trim().slice(0,1200);let encontrado=null;if(b.preco_encontrado!==''&&b.preco_encontrado!=null){encontrado=Number(b.preco_encontrado);if(!Number.isFinite(encontrado)||encontrado<0||encontrado>999999)fail('Preço encontrado inválido.')}const antigo=await query('SELECT * FROM cd_itens WHERE id=$1',[id]);if(!antigo.rowCount)fail('Item não encontrado.',404);const updated=await query(`UPDATE cd_itens SET status=$1,preco_encontrado=$2,observacao=$3,conferido_por=$4,conferido_em=CASE WHEN $1='pendente' THEN NULL ELSE NOW() END WHERE id=$5 RETURNING *`,[status,encontrado,obs,status==='pendente'?null:req.user.id,id]);await query('INSERT INTO cd_historico(item_id,lote_id,usuario_id,acao,detalhes) VALUES($1,$2,$3,$4,$5::jsonb)',[id,antigo.rows[0].lote_id,req.user.id,status==='pendente'?'DESCONFERIR':'CONFERIR',JSON.stringify({responsavel_anterior:antigo.rows[0].conferido_por,conferido_em_anterior:antigo.rows[0].conferido_em,antes:antigo.rows[0].status,depois:status,preco_encontrado:encontrado,observacao:obs})]);res.json(updated.rows[0])}));
+router.put('/item/:id',wrap(async(req,res)=>{
+ const id=ident(req.params.id),b=req.body||{},status=String(b.status||'');
+ if(!['pendente','conferido','divergente'].includes(status))fail('Situação inválida.');
+ const obs=String(b.observacao||'').trim().slice(0,1200);let encontrado=null;
+ if(b.preco_encontrado!==''&&b.preco_encontrado!=null){encontrado=Number(b.preco_encontrado);if(!Number.isFinite(encontrado)||encontrado<0||encontrado>999999)fail('Preço encontrado inválido.')}
+ const updated=await relatorios.transacao(pool,async cx=>{
+  // Bloquear primeiro o lote, assim a conferência não concorre com exclusão/reimportação.
+  const lote=await cx.query('SELECT l.id FROM cd_lotes l JOIN cd_itens i ON i.lote_id=l.id WHERE i.id=$1 FOR UPDATE OF l',[id]);
+  if(!lote.rowCount)fail('Item não encontrado.',404);
+  const antigo=await cx.query('SELECT * FROM cd_itens WHERE id=$1 FOR UPDATE',[id]);if(!antigo.rowCount)fail('Item não encontrado.',404);
+  const result=await cx.query(`UPDATE cd_itens SET status=$1,preco_encontrado=$2,observacao=$3,conferido_por=$4,conferido_em=CASE WHEN $1='pendente' THEN NULL ELSE NOW() END WHERE id=$5 RETURNING *`,[status,encontrado,obs,status==='pendente'?null:req.user.id,id]);
+  await cx.query('INSERT INTO cd_historico(item_id,lote_id,usuario_id,acao,detalhes) VALUES($1,$2,$3,$4,$5::jsonb)',[id,antigo.rows[0].lote_id,req.user.id,status==='pendente'?'DESCONFERIR':'CONFERIR',JSON.stringify({responsavel_anterior:antigo.rows[0].conferido_por,conferido_em_anterior:antigo.rows[0].conferido_em,antes:antigo.rows[0].status,depois:status,preco_encontrado:encontrado,observacao:obs})]);
+  return result.rows[0];
+ });
+ res.json(updated);
+})); 
 const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:8*1024*1024,files:1},fileFilter:(req,file,cb)=>cb(null,file.mimetype==='application/pdf'||/\.pdf$/i.test(file.originalname))});
-router.post('/admin/importar',admin,upload.single('arquivo'),wrap(async(req,res)=>{const d=day(req.body.data),tipo=String(req.body.tipo||'');if(!types.includes(tipo))fail('Tipo de relatório inválido.');if(!req.file?.buffer?.subarray(0,5).equals(Buffer.from('%PDF-')))fail('Selecione um arquivo PDF válido.');const parsed=await pdf(req.file.buffer,{pagerender:renderPage});const lines=parse(parsed.text,tipo);const reportDate=String(parsed.text).match(/(?:Tabela de preço (?:alterados|promoção))[\s\S]{0,140}?(\d\d\/\d\d\/\d{4})/i);if(reportDate){const p=reportDate[1].split('/').reverse().join('-');if(p!==d)fail(`A data informada (${d}) é diferente da data impressa no relatório (${p}).`)}
-const cx=await pool.connect();try{await cx.query('BEGIN');const exists=await cx.query('SELECT id FROM cd_lotes WHERE data=$1 AND tipo=$2 FOR UPDATE',[d,tipo]);if(exists.rowCount){const n=(await cx.query('SELECT COUNT(*)::int total FROM cd_itens WHERE lote_id=$1 AND status<>\'pendente\'',[exists.rows[0].id])).rows[0].total;if(n>0)fail('Há produtos já conferidos neste relatório. Não é permitido sobrescrever.');await cx.query('DELETE FROM cd_lotes WHERE id=$1',[exists.rows[0].id]);}const lote=(await cx.query('INSERT INTO cd_lotes(data,tipo,arquivo,importado_por) VALUES($1,$2,$3,$4) RETURNING id',[d,tipo,req.file.originalname.slice(0,180),req.user.id])).rows[0];for(const v of lines){const referencia=tipo==='entrando'?v.preco_promocao_terminal:v.preco_terminal;const eventTime=v.data_evento?`${v.data_evento} ${v.hora}`:null;await cx.query(`INSERT INTO cd_itens(lote_id,codigo,ean,descricao,preco_referencia,preco_normal_terminal,preco_promocional_terminal,inicio_promocao,fim_promocao,alterado_em,usuario_alteracao,historico_precos) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb)`,[lote.id,v.codigo,v.ean,v.descricao,referencia,v.preco_terminal,tipo==='alterados'?null:v.preco_promocao_terminal,v.inicio_promocao||null,v.fim_promocao||null,eventTime,v.usuario||null,v.historico_precos?JSON.stringify(v.historico_precos):null]);}await cx.query('COMMIT');res.status(201).json({ok:true,lote_id:lote.id,itens:lines.length,tipo,data:d})}catch(e){await cx.query('ROLLBACK');throw e}finally{cx.release()}}));
+const lerPdf=buffer=>pdf(buffer,{pagerender:renderPage});
+const preparar=req=>relatorios.prepararRelatorio(req.file,String(req.body?.tipo||''),lerPdf);
+router.post('/admin/previa',admin,upload.single('arquivo'),wrap(async(req,res)=>{
+ const rel=await preparar(req);
+ const existente=await relatorios.resumoExistente(query,rel.data,rel.tipo);
+ res.set('Cache-Control','no-store');res.json({...rel,existente});
+}));
+router.post('/admin/importar',admin,upload.single('arquivo'),wrap(async(req,res)=>{
+ const rel=await preparar(req);
+ res.status(201).json(await relatorios.importarRelatorio(pool,rel,req.user.id,req.body));
+}));
+router.get('/admin/relatorios',admin,wrap(async(req,res)=>{
+ res.set('Cache-Control','no-store');res.json(await relatorios.listarRelatorios(query,req.query));
+}));
+router.get('/admin/relatorios/:id',admin,wrap(async(req,res)=>{
+ res.set('Cache-Control','no-store');res.json(await relatorios.verRelatorio(query,ident(req.params.id)));
+}));
+router.delete('/admin/relatorios/:id',admin,wrap(async(req,res)=>{
+ res.json(await relatorios.excluirRelatorio(pool,ident(req.params.id),req.user.id,req.body));
+}));
 router.use((err,req,res,next)=>{if(err.code==='LIMIT_FILE_SIZE')return res.status(413).json({error:'PDF muito grande (máximo 8 MB).'});console.error('[Conferência Diária]',err);res.status(err.status||500).json({error:err.status?err.message:'Falha ao processar conferência ou relatório PDF.'})});
 module.exports=router;
