@@ -58,18 +58,18 @@ async function fila(query,f={}){
  const page=pagina(f.pagina),busca=String(f.busca||'').trim().slice(0,120),status=f.status||'todos',tipo=f.tipo||'todos';
  if(!['todos','abertos','fisicos',...estados].includes(status)||!['todos','recebidos','sem_venda','manual'].includes(tipo))fail('Filtro inválido.');
  const ordenar=f.ordem==='az'?'o.descricao ASC,o.id':f.ordem==='antigos'?'o.criado_em ASC,o.id':'o.dsv DESC,o.data_inclusao ASC,o.id';
- const p=[status,busca,tipo,30,(page-1)*30];
+ const p=[status,busca,tipo,100,(page-1)*100];
  const where=`WHERE ($1='todos' OR ($1='abertos' AND o.resolvido_em IS NULL) OR ($1='fisicos' AND EXISTS(SELECT 1 FROM ca_eventos e WHERE e.ocorrencia_id=o.id AND e.acao IN ('CONFERIDO','ABASTECIDO'))) OR o.status=$1)
    AND ($2='' OR o.codigo ILIKE '%'||$2||'%' OR o.codigo_original ILIKE '%'||$2||'%' OR o.descricao ILIKE '%'||$2||'%')
    AND ($3='todos' OR ($3='manual' AND o.inclusao_manual) OR EXISTS(SELECT 1 FROM ca_relatorio_itens i JOIN ca_relatorios r ON r.id=i.relatorio_id WHERE i.ocorrencia_id=o.id AND r.tipo=$3))`;
  const total=qtd((await query('SELECT COUNT(*)::int AS n FROM ca_ocorrencias o '+where,p.slice(0,3))).rows[0]?.n);
- const pg=Math.min(page,Math.max(1,Math.ceil(total/30)));p[4]=(pg-1)*30;
+ const pg=Math.min(page,Math.max(1,Math.ceil(total/100)));p[4]=(pg-1)*100;
  const rows=(await query(`SELECT o.*,EXISTS(SELECT 1 FROM ca_eventos e WHERE e.ocorrencia_id=o.id AND e.acao IN ('CONFERIDO','ABASTECIDO')) AS conferido_fisicamente,CASE WHEN o.inclusao_manual THEN 'manual' ELSE r.tipo END AS tipo, u.nome AS responsavel,ev.observacao AS ultima_observacao,
    (SELECT COUNT(*)::int FROM ca_ocorrencias h WHERE h.codigo=o.codigo) AS ocorrencias
    FROM ca_ocorrencias o LEFT JOIN ca_relatorios r ON r.id=o.ultimo_relatorio_id LEFT JOIN usuarios u ON u.id=o.resolvido_por
    LEFT JOIN LATERAL (SELECT observacao FROM ca_eventos WHERE ocorrencia_id=o.id AND observacao IS NOT NULL ORDER BY id DESC LIMIT 1) ev ON TRUE
    ${where} ORDER BY (o.resolvido_em IS NOT NULL),${ordenar} LIMIT $4 OFFSET $5`,p)).rows;
- return {itens:rows,total,pagina:pg,paginas:Math.max(1,Math.ceil(total/30))};
+ return {itens:rows,total,pagina:pg,paginas:Math.max(1,Math.ceil(total/100))};
 }
 async function relatorios(query,p=1){
  const pg=pagina(p),total=qtd((await query('SELECT COUNT(*)::int n FROM ca_relatorios')).rows[0]?.n),n=Math.min(pg,Math.max(1,Math.ceil(total/30)));
