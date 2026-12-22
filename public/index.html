@@ -19,6 +19,7 @@
   <link rel="stylesheet" href="/css/pontos-extras.css?v=74.87" />
   <link rel="stylesheet" href="/css/pontos-sazonais.css?v=74.92" />
   <link rel="stylesheet" href="/css/conferencia-diaria.css?v=74.110" />
+  <link rel="stylesheet" href="/css/conferencia-abastecimento.css?v=74.114" />
   <link rel="stylesheet" href="/css/manaira-rotas.css" />
   <link rel="stylesheet" href="/css/ecommerce-produtividade.css" />
   <link rel="stylesheet" href="/css/scanntech.css" />
@@ -114,6 +115,7 @@
         <button class="nav-main" data-mkt-tab="entregas">✓ Controle de entregas</button>
         <button class="nav-main" data-mkt-tab="calendario">▦ Calendário</button>
       </div>
+      <div id="conferenciaAbastecimentoMenu" class="module-menu hidden"><div class="module-menu-title">ABASTECIMENTO</div><button class="nav-main" data-ca-tab="fila">▤ Conferência</button><button class="nav-main" data-ca-tab="dashboard">▦ Dashboard</button><button class="nav-main" data-ca-tab="importacao">↑ Importação</button><button class="nav-main" data-ca-tab="recorrentes">◷ Histórico por produto</button><button class="nav-main" data-ca-tab="mensal">▣ Fechamento mensal</button></div>
       <div id="conferenciaDiariaMenu" class="module-menu hidden"><div class="module-menu-title">CONFERÊNCIA DIÁRIA</div><button class="nav-main" id="cdMenuAbrir">▤ Conferências</button></div>
       <div id="pontosSazonaisMenu" class="module-menu hidden">
         <div class="module-menu-title">PONTOS SAZONAIS</div>
@@ -250,6 +252,7 @@
 <button class="module-card" id="cardCpd" type="button"><span class="module-icon">🖥️</span><span class="module-card-copy"><strong>CPD</strong><small>Notas fiscais, lançamentos, pendências e histórico.</small></span><span class="module-arrow">→</span></button>
 <button class="module-card" id="cardOrcamentos" type="button"><span class="module-icon">🧾</span><span class="module-card-copy"><strong>Orçamentos</strong><small>Produtos GZ, propostas comerciais, descontos e PDF.</small></span><span class="module-arrow">→</span></button>
 <button class="module-card" id="cardMarketing" type="button"><span class="module-icon">📣</span><span class="module-card-copy"><strong>Marketing</strong><small>Plano Anual 2027, fornecedores, contratos e contrapartidas.</small></span><span class="module-arrow">→</span></button>
+<button class="module-card hidden" id="cardConferenciaAbastecimento" type="button"><span class="module-icon">📦</span><span class="module-card-copy"><strong>Conferência de Abastecimento</strong><small>Recebidos sem venda, evidência fotográfica e análise de recorrência.</small></span><span class="module-arrow">→</span></button>
 <button class="module-card" id="cardConferenciaDiaria" type="button"><span class="module-icon">📋</span><span class="module-card-copy"><strong>Conferência Diária</strong><small>Preços alterados, promoções e conferência da loja.</small></span><span class="module-arrow">→</span></button>
 <button class="module-card" id="cardPontosSazonais" type="button"><span class="module-icon">📦</span><span class="module-card-copy"><strong>Pontos Sazonais</strong><small>Exposição de produtos, pontos temporários e localização no mapa.</small></span><span class="module-arrow">→</span></button>
 <button class="module-card" id="cardPontosExtras" type="button"><span class="module-icon">📍</span><span class="module-card-copy"><strong>Pontos Extras</strong><small>Mapa comercial, fornecedores, contratos e pagamentos.</small></span><span class="module-arrow">→</span></button>
@@ -282,6 +285,7 @@
       <section id="orcamentosPanel" class="dashboard hidden"></section>
       <section id="marketingPanel" class="dashboard hidden"></section>
       <section id="pontosExtrasPanel" class="dashboard hidden"></section>
+      <section id="conferenciaAbastecimentoPanel" class="dashboard hidden"></section>
       <section id="conferenciaDiariaPanel" class="dashboard hidden"></section>
       <section id="pontosSazonaisPanel" class="dashboard hidden"></section>
       <section id="manairaRotasPanel" class="dashboard hidden"></section>
@@ -312,7 +316,7 @@
   <aside id="miaDrawer" class="mia-drawer hidden" aria-label="Assistente Manaíra IA"><div class="mia-drawer-head"><strong>✦ Manaíra IA · Galpão</strong><button id="miaDrawerClose" type="button" aria-label="Fechar">×</button></div><div id="miaDrawerMessages" class="mia-messages"><div class="mia-message bot">Pergunte sobre estoque, entradas, saídas, validades ou tendências do Galpão.</div></div><form id="miaDrawerForm" class="mia-chat-form"><input id="miaDrawerQuestion" maxlength="500" placeholder="Sua pergunta sobre o Galpão..." required><button type="submit">Enviar</button></form></aside>
   <link rel="stylesheet" href="/css/manaira-ia.css">
   <script src="/js/pedidos-galpao.js"></script>
-  <script src="/js/app.js?v=74.111"></script>
+  <script src="/js/app.js?v=74.114"></script>
   <script src="/js/monitor-sem-vendas.js?v=74.80"></script>
   <script src="/js/monitor-interrupcoes.js?v=74.80"></script>
   <link rel="stylesheet" href="/css/monitor-sem-vendas.css?v=74.80">
@@ -328,6 +332,7 @@
   <script src="/js/pontos-extras.js?v=74.87"></script>
   <script src="/js/pontos-sazonais.js?v=74.92"></script>
   <script src="/js/conferencia-diaria.js?v=74.110"></script>
+  <script src="/js/conferencia-abastecimento.js?v=74.114"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" defer></script>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="/js/manaira-rotas.js"></script>

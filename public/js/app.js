@@ -219,6 +219,7 @@ function configurarMenuPorPerfil() {
   const pontosExtras = temAcessoModulo('pontos_extras');
   const pontosSazonais = temAcessoModulo('pontos_sazonais');
   const conferenciaDiaria = temAcessoModulo('conferencia_diaria');
+  const conferenciaAbastecimento = temAcessoModulo('conferencia_abastecimento');
   const marketing = temAcessoModulo('marketing');
   const produtosGz = temAcessoModulo('consulta_produtos');
   const monitorVendas = temAcessoModulo('monitor_vendas');
@@ -253,6 +254,7 @@ function configurarMenuPorPerfil() {
   $('cardPontosExtras')?.classList.toggle('hidden', !pontosExtras);
   $('cardPontosSazonais')?.classList.toggle('hidden', !pontosSazonais);
   $('cardConferenciaDiaria')?.classList.toggle('hidden', !conferenciaDiaria);
+  $('cardConferenciaAbastecimento')?.classList.toggle('hidden', !conferenciaAbastecimento);
   $('cardMarketing')?.classList.toggle('hidden', !marketing);
   $('cardProdutosGz')?.classList.toggle('hidden', !produtosGz);
   $('cardMonitorSemVendas')?.classList.toggle('hidden', !monitorVendas);
@@ -325,7 +327,7 @@ function escapeHtml(text) {
 
 function setModule(module) {
   // Módulos que não alteravam a URL também precisam ter retorno pelo Android.
-  const implicitRoutes = new Set(['pontos-extras','pontos-sazonais','conferencia-diaria','marketing','manaira-rotas','ecommerce-produtividade','transferencias-avaria','online-boletos','financeiro-boletos','scanntech']);
+  const implicitRoutes = new Set(['pontos-extras','pontos-sazonais','conferencia-diaria','conferencia-abastecimento','marketing','manaira-rotas','ecommerce-produtividade','transferencias-avaria','online-boletos','financeiro-boletos','scanntech']);
   if (implicitRoutes.has(module) && typeof window.boardNavigate === 'function') window.boardNavigate('#' + module);
   state.module = module;
   $('activityMenu')?.classList.toggle('hidden', module !== 'atividades');
@@ -349,15 +351,17 @@ function setModule(module) {
   $('pontosExtrasMenu')?.classList.toggle('hidden', module !== 'pontos-extras');
   $('pontosSazonaisMenu')?.classList.toggle('hidden', module !== 'pontos-sazonais');
   $('conferenciaDiariaMenu')?.classList.toggle('hidden', module !== 'conferencia-diaria');
+  $('conferenciaAbastecimentoMenu')?.classList.toggle('hidden', module !== 'conferencia-abastecimento');
   $('marketingMenu')?.classList.toggle('hidden', module !== 'marketing');
   $('produtosGzMenu')?.classList.toggle('hidden', module !== 'produtos-gz');
   $('cartazesMenu')?.classList.toggle('hidden', module !== 'cartazes');
   $('btnHome')?.classList.toggle('active', module === 'home');
-  const labels = { home: 'Central de módulos', atividades: 'Módulo Atividades', os: 'Módulo Ordem de Serviço', admin: 'Administração', almoxarifado: 'Módulo Almoxarifado', galpao: 'Módulo Galpão', 'pedidos-galpao': 'Pedidos ao Galpão', rh: 'Módulo Recursos Humanos', recebimento: 'Módulo Recebimento', cpd: 'Módulo CPD', orcamentos: 'Orçamentos', pitstop: 'Pit Stop', 'manaira-rotas': 'Manaíra Rotas', 'ecommerce-produtividade': 'Produtividade E-commerce', scanntech: 'Scanntech', 'transferencias-avaria':'Prevenção e Avaria', 'online-boletos':'Online', 'financeiro-boletos':'Financeiro', 'pontos-extras': 'Pontos Extras', 'pontos-sazonais': 'Pontos Sazonais', 'conferencia-diaria': 'Conferência Diária', marketing: 'Marketing · Protótipo', 'produtos-gz': 'Consulta de Produtos', cartazes: 'Módulo Cartazes', 'manaira-ia': 'Manaíra IA' };
+  const labels = { home: 'Central de módulos', atividades: 'Módulo Atividades', os: 'Módulo Ordem de Serviço', admin: 'Administração', almoxarifado: 'Módulo Almoxarifado', galpao: 'Módulo Galpão', 'pedidos-galpao': 'Pedidos ao Galpão', rh: 'Módulo Recursos Humanos', recebimento: 'Módulo Recebimento', cpd: 'Módulo CPD', orcamentos: 'Orçamentos', pitstop: 'Pit Stop', 'manaira-rotas': 'Manaíra Rotas', 'ecommerce-produtividade': 'Produtividade E-commerce', scanntech: 'Scanntech', 'transferencias-avaria':'Prevenção e Avaria', 'online-boletos':'Online', 'financeiro-boletos':'Financeiro', 'pontos-extras': 'Pontos Extras', 'pontos-sazonais': 'Pontos Sazonais', 'conferencia-diaria': 'Conferência Diária', 'conferencia-abastecimento':'Conferência de Abastecimento', marketing: 'Marketing · Protótipo', 'produtos-gz': 'Consulta de Produtos', cartazes: 'Módulo Cartazes', 'manaira-ia': 'Manaíra IA' };
   if ($('moduleLabel')) $('moduleLabel').textContent = labels[module] || 'Manaíra Board';
 }
 
 function setView(view) {
+  if (state.view==='conferencia-abastecimento' && view!==state.view) window.sairConferenciaAbastecimento?.();
   if (state.view === 'produtos-gz' && view !== 'produtos-gz' && $('prodGzForm')) window.ManairaBarcodeCamera?.close();
   state.view = view;
   const isHome = view === 'home';
@@ -407,6 +411,7 @@ function setView(view) {
   $('pontosExtrasPanel')?.classList.toggle('hidden', !isPontosExtras);
   $('pontosSazonaisPanel')?.classList.toggle('hidden', !isPontosSazonais);
   $('conferenciaDiariaPanel')?.classList.toggle('hidden', !isConferenciaDiaria);
+  $('conferenciaAbastecimentoPanel')?.classList.toggle('hidden', view !== 'conferencia-abastecimento');
   $('marketingPanel')?.classList.toggle('hidden', !isMarketing);
   $('produtosGzPanel')?.classList.toggle('hidden', !isProdutosGz);
   $('cartazesPanel')?.classList.toggle('hidden', !isCartazes);
@@ -493,6 +498,7 @@ window.addEventListener('popstate', () => {
     else if (hash === '#administracao') entrarAdmin();
     else if (hash === '#galpao') entrarGalpao();
     else if (hash === '#rh') entrarRH();
+    else if (hash === '#conferencia-abastecimento' && temAcessoModulo('conferencia_abastecimento')) window.abrirConferenciaAbastecimento?.();
     else if (hash === '#cartazes') entrarCartazes?.('rapido');
     else abrirHome();
   } finally { boardRestoring = false; }
@@ -552,6 +558,7 @@ async function init() {
       const sub = location.hash.split('/')[1] || 'dashboard';
       await abrirAlmoxarifado(['dashboard','estoque','entrada','saida','historico','ajustes','uso-interno'].includes(sub) ? sub : 'dashboard');
     } else if (location.hash === '#pontos-sazonais' && temAcessoModulo('pontos_sazonais')) window.abrirPontosSazonais?.();
+    else if (location.hash === '#conferencia-abastecimento' && temAcessoModulo('conferencia_abastecimento')) window.abrirConferenciaAbastecimento?.();
     else if (location.hash === '#conferencia-diaria' && temAcessoModulo('conferencia_diaria')) window.abrirConferenciaDiaria?.();
     else if (location.hash === '#marketing' && temAcessoModulo('marketing')) window.abrirMarketing?.();
     else abrirHome();
@@ -6979,3 +6986,6 @@ $('btnSolicitacoesAcessar')?.addEventListener('click',()=>window.open('/solicita
 
 $('cardMarketing')?.addEventListener('click',()=>window.abrirMarketing?.());
 document.querySelectorAll('[data-mkt-tab]').forEach(b=>b.addEventListener('click',()=>window.navegarMarketing?.(b.dataset.mktTab)));
+
+$('cardConferenciaAbastecimento')?.addEventListener('click',()=>window.abrirConferenciaAbastecimento?.());
+document.querySelectorAll('[data-ca-tab]').forEach(b=>b.addEventListener('click',()=>window.navegarConferenciaAbastecimento?.(b.dataset.caTab)));
