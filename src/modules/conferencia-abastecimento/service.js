@@ -16,8 +16,10 @@ async function tx(pool,fn){
  catch(e){await c.query('ROLLBACK').catch(()=>{});throw e;}finally{c.release();}
 }
 const lock=c=>c.query('SELECT pg_advisory_xact_lock($1)',[LOCK]);
+const ACOES_FISICAS="'CONFERIDO','ABASTECIDO','DIVERGENTE','DEPOSITO','AVARIA','ESTOQUE','VALIDADE','OUTROS','DESCONFERIDO'";
+const ultimaAcaoFisica=alias=>`(SELECT e.acao FROM ca_eventos e WHERE e.ocorrencia_id=${alias}.id AND e.acao IN (${ACOES_FISICAS}) ORDER BY e.id DESC LIMIT 1)`;
 const INPUT="jsonb_to_recordset($1::jsonb) AS x(codigo text,codigo_original text,descricao text,quantidade numeric,recebimento date,dsv int)";
-async function existente(query,r){return (await query('SELECT id,arquivo,importado_em FROM ca_relatorios WHERE hash_conteudo=$1',[r.hash_conteudo])).rows[0]||null;}
+async function existente(query,r){return (await query('SELECT id,arquivo,importado_em FROM ca_relatorios WHERE hash_conteudo=$1 AND excluido_em IS NULL',[r.hash_conteudo])).rows[0]||null;}
 async function importar(pool,r,user,hash){
  if(hash!==r.previa_hash)fail('Visualize o arquivo novamente antes de confirmar.',409);
  return tx(pool,async c=>{
@@ -37,15 +39,15 @@ async function importar(pool,r,user,hash){
   const json=JSON.stringify(lista),params=[json,rel.id,r.periodo_fim];
   const novos=await c.query(`INSERT INTO ca_ocorrencias(codigo,codigo_original,descricao,quantidade,recebimento,dsv,referencia,ultimo_relatorio_id)
       SELECT x.codigo,x.codigo_original,x.descricao,x.quantidade,x.recebimento,x.dsv,COALESCE($3::date,${HOJE}),$2 FROM ${INPUT}
-      WHERE $3::date IS NULL OR NOT EXISTS(SELECT 1 FROM ca_ocorrencias h WHERE h.codigo=x.codigo AND h.resolvido_em IS NOT NULL AND h.referencia >= $3::date)
-      ON CONFLICT(codigo) WHERE resolvido_em IS NULL DO NOTHING RETURNING id,codigo`,params);
+      WHERE $3::date IS NULL OR NOT EXISTS(SELECT 1 FROM ca_ocorrencias h WHERE h.codigo=x.codigo AND h.arquivado_em IS NULL AND h.resolvido_em IS NOT NULL AND h.referencia >= $3::date)
+      ON CONFLICT(codigo) WHERE resolvido_em IS NULL AND arquivado_em IS NULL DO NOTHING RETURNING id,codigo`,params);
   // Acrescentar um relatório não reinicia o prazo nem apaga o histórico da ocorrência aberta.
   await c.query(`UPDATE ca_ocorrencias o SET codigo_original=x.codigo_original,descricao=x.descricao,quantidade=x.quantidade,
       recebimento=x.recebimento,dsv=x.dsv,referencia=COALESCE($3::date,${HOJE}),ultimo_relatorio_id=$2
-      FROM ${INPUT} WHERE o.codigo=x.codigo AND o.resolvido_em IS NULL AND o.referencia<=COALESCE($3::date,${HOJE})`,params);
+      FROM ${INPUT} WHERE o.codigo=x.codigo AND o.arquivado_em IS NULL AND o.resolvido_em IS NULL AND o.referencia<=COALESCE($3::date,${HOJE})`,params);
   const vinculos=await c.query(`INSERT INTO ca_relatorio_itens(relatorio_id,ocorrencia_id,codigo_original,descricao,quantidade,recebimento,dsv)
       SELECT $2,o.id,x.codigo_original,x.descricao,x.quantidade,x.recebimento,x.dsv FROM ${INPUT}
-      JOIN LATERAL (SELECT id FROM ca_ocorrencias WHERE codigo=x.codigo AND (resolvido_em IS NULL OR ($3::date IS NOT NULL AND referencia >= $3::date)) ORDER BY (resolvido_em IS NULL) DESC,id DESC LIMIT 1) o ON TRUE`,[json,rel.id,r.periodo_fim]);
+      JOIN LATERAL (SELECT id FROM ca_ocorrencias WHERE codigo=x.codigo AND arquivado_em IS NULL AND (resolvido_em IS NULL OR ($3::date IS NOT NULL AND referencia >= $3::date)) ORDER BY (resolvido_em IS NULL) DESC,id DESC LIMIT 1) o ON TRUE`,[json,rel.id,r.periodo_fim]);
   if(vinculos.rowCount!==lista.length)fail('Falha ao vincular produtos. Importação revertida.',500);
   await c.query(`INSERT INTO ca_eventos(ocorrencia_id,usuario_id,acao,status_resultante,detalhes)
       SELECT o.id,$2,CASE WHEN o.id=ANY($3::bigint[]) THEN 'INCLUIDO' ELSE 'RELATORIO_ANEXADO' END,o.status,
@@ -59,27 +61,70 @@ async function fila(query,f={}){
  if(!['todos','abertos','fisicos',...estados].includes(status)||!['todos','recebidos','sem_venda','manual'].includes(tipo))fail('Filtro inválido.');
  const ordenar=f.ordem==='az'?'o.descricao ASC,o.id':f.ordem==='antigos'?'o.criado_em ASC,o.id':'o.dsv DESC,o.data_inclusao ASC,o.id';
  const p=[status,busca,tipo,100,(page-1)*100];
- const where=`WHERE ($1='todos' OR ($1='abertos' AND o.resolvido_em IS NULL) OR ($1='fisicos' AND EXISTS(SELECT 1 FROM ca_eventos e WHERE e.ocorrencia_id=o.id AND e.acao IN ('CONFERIDO','ABASTECIDO'))) OR o.status=$1)
+ const where=`WHERE o.arquivado_em IS NULL AND ($1='todos' OR ($1='abertos' AND o.resolvido_em IS NULL) OR ($1='fisicos' AND COALESCE(${ultimaAcaoFisica('o')} IN ('CONFERIDO','ABASTECIDO'),FALSE)) OR o.status=$1)
    AND ($2='' OR o.codigo ILIKE '%'||$2||'%' OR o.codigo_original ILIKE '%'||$2||'%' OR o.descricao ILIKE '%'||$2||'%')
-   AND ($3='todos' OR ($3='manual' AND o.inclusao_manual) OR EXISTS(SELECT 1 FROM ca_relatorio_itens i JOIN ca_relatorios r ON r.id=i.relatorio_id WHERE i.ocorrencia_id=o.id AND r.tipo=$3))`;
+   AND ($3='todos' OR ($3='manual' AND o.inclusao_manual) OR EXISTS(SELECT 1 FROM ca_relatorio_itens i JOIN ca_relatorios r ON r.id=i.relatorio_id WHERE i.ocorrencia_id=o.id AND r.excluido_em IS NULL AND r.tipo=$3))`;
  const total=qtd((await query('SELECT COUNT(*)::int AS n FROM ca_ocorrencias o '+where,p.slice(0,3))).rows[0]?.n);
  const pg=Math.min(page,Math.max(1,Math.ceil(total/100)));p[4]=(pg-1)*100;
- const rows=(await query(`SELECT o.*,EXISTS(SELECT 1 FROM ca_eventos e WHERE e.ocorrencia_id=o.id AND e.acao IN ('CONFERIDO','ABASTECIDO')) AS conferido_fisicamente,CASE WHEN o.inclusao_manual THEN 'manual' ELSE r.tipo END AS tipo, u.nome AS responsavel,ev.observacao AS ultima_observacao,
-   (SELECT COUNT(*)::int FROM ca_ocorrencias h WHERE h.codigo=o.codigo) AS ocorrencias
+ const rows=(await query(`SELECT o.*,COALESCE(${ultimaAcaoFisica('o')} IN ('CONFERIDO','ABASTECIDO'),FALSE) AS conferido_fisicamente,COALESCE(${ultimaAcaoFisica('o')}<>'DESCONFERIDO',FALSE) AS pode_desconferir,CASE WHEN o.inclusao_manual THEN 'manual' ELSE COALESCE(r.tipo,'preservado') END AS tipo, u.nome AS responsavel,ev.observacao AS ultima_observacao,
+   (SELECT COUNT(*)::int FROM ca_ocorrencias h WHERE h.codigo=o.codigo AND h.arquivado_em IS NULL) AS ocorrencias
    FROM ca_ocorrencias o LEFT JOIN ca_relatorios r ON r.id=o.ultimo_relatorio_id LEFT JOIN usuarios u ON u.id=o.resolvido_por
-   LEFT JOIN LATERAL (SELECT observacao FROM ca_eventos WHERE ocorrencia_id=o.id AND observacao IS NOT NULL ORDER BY id DESC LIMIT 1) ev ON TRUE
+   LEFT JOIN LATERAL (SELECT observacao FROM ca_eventos WHERE ocorrencia_id=o.id AND observacao IS NOT NULL AND acao<>'RELATORIO_EXCLUIDO' ORDER BY id DESC LIMIT 1) ev ON TRUE
    ${where} ORDER BY (o.resolvido_em IS NOT NULL),${ordenar} LIMIT $4 OFFSET $5`,p)).rows;
  return {itens:rows,total,pagina:pg,paginas:Math.max(1,Math.ceil(total/100))};
 }
-async function relatorios(query,p=1){
- const pg=pagina(p),total=qtd((await query('SELECT COUNT(*)::int n FROM ca_relatorios')).rows[0]?.n),n=Math.min(pg,Math.max(1,Math.ceil(total/30)));
- const itens=(await query(`SELECT r.*,u.nome FROM ca_relatorios r LEFT JOIN usuarios u ON u.id=r.importado_por ORDER BY r.id DESC LIMIT 30 OFFSET $1`,[(n-1)*30])).rows;
+async function relatorios(query,p=1,f={}){
+ const pg=pagina(p),busca=String(f.busca||'').trim().slice(0,120),situacao=f.situacao||'todos';
+ if(!['todos','ativos','excluidos'].includes(situacao))fail('Filtro inválido.');
+ const where=`WHERE ($1='' OR r.arquivo ILIKE '%'||$1||'%') AND ($2='todos' OR ($2='ativos' AND r.excluido_em IS NULL) OR ($2='excluidos' AND r.excluido_em IS NOT NULL))`;
+ const total=qtd((await query('SELECT COUNT(*)::int n FROM ca_relatorios r '+where,[busca,situacao])).rows[0]?.n),n=Math.min(pg,Math.max(1,Math.ceil(total/30)));
+ const itens=(await query(`SELECT r.*,u.nome,x.nome AS nome_exclusao FROM ca_relatorios r LEFT JOIN usuarios u ON u.id=r.importado_por LEFT JOIN usuarios x ON x.id=r.excluido_por ${where} ORDER BY r.id DESC LIMIT 30 OFFSET $3`,[busca,situacao,(n-1)*30])).rows;
  return {itens,total,pagina:n,paginas:Math.max(1,Math.ceil(total/30))};
 }
 async function verRelatorio(query,id){
- const r=(await query('SELECT * FROM ca_relatorios WHERE id=$1',[idValido(id)])).rows[0];if(!r)fail('Relatório não encontrado.',404);
- const itens=(await query(`SELECT i.*,o.status FROM ca_relatorio_itens i JOIN ca_ocorrencias o ON o.id=i.ocorrencia_id WHERE i.relatorio_id=$1 ORDER BY i.descricao`,[r.id])).rows;
+ const r=(await query('SELECT r.*,u.nome,x.nome AS nome_exclusao FROM ca_relatorios r LEFT JOIN usuarios u ON u.id=r.importado_por LEFT JOIN usuarios x ON x.id=r.excluido_por WHERE r.id=$1',[idValido(id)])).rows[0];if(!r)fail('Relatório não encontrado.',404);
+ const itens=(await query(`SELECT i.*,o.codigo,o.status AS status_original,CASE WHEN o.arquivado_em IS NOT NULL THEN 'arquivado' ELSE o.status END AS status FROM ca_relatorio_itens i JOIN ca_ocorrencias o ON o.id=i.ocorrencia_id WHERE i.relatorio_id=$1 ORDER BY i.descricao`,[r.id])).rows;
  return {...r,itens};
+}
+async function excluirRelatorio(pool,id,user,motivo){
+ id=idValido(id);motivo=String(motivo||'').trim();
+ if(!motivo||motivo.length>1000)fail('Informe o motivo da exclusão (até 1.000 caracteres).');
+ return tx(pool,async c=>{
+  await lock(c);
+  const r=(await c.query('SELECT * FROM ca_relatorios WHERE id=$1 FOR UPDATE',[id])).rows[0];
+  if(!r)fail('Relatório não encontrado.',404);
+  if(r.excluido_em)fail('Este relatório já foi excluído.',409);
+  await c.query('UPDATE ca_relatorios SET excluido_em=NOW(),excluido_por=$2,motivo_exclusao=$3 WHERE id=$1',[id,user,motivo]);
+  // Arquiva todos os produtos exclusivos da importação, independentemente da situação.
+  // Não apaga ocorrências, fotos, eventos ou vendas; preserva inclusões manuais e vínculos ativos.
+  const arquivados=await c.query(`UPDATE ca_ocorrencias o SET arquivado_em=NOW(),ultimo_relatorio_id=NULL
+    WHERE o.arquivado_em IS NULL AND NOT o.inclusao_manual
+    AND EXISTS(SELECT 1 FROM ca_relatorio_itens i WHERE i.relatorio_id=$1 AND i.ocorrencia_id=o.id)
+    AND NOT EXISTS(SELECT 1 FROM ca_relatorio_itens i JOIN ca_relatorios r ON r.id=i.relatorio_id WHERE i.ocorrencia_id=o.id AND r.excluido_em IS NULL)
+    RETURNING o.id`,[id]);
+  // Se o relatório era a referência atual, recupera a última referência ativa.
+  // Quando nenhuma sobra, somente ocorrências manuais continuam ativas.
+  await c.query(`WITH substitutos AS (
+   SELECT o.id,alt.relatorio_id,alt.codigo_original,alt.descricao,alt.quantidade,alt.recebimento,alt.dsv,alt.referencia
+   FROM ca_ocorrencias o LEFT JOIN LATERAL (
+    SELECT i.*,COALESCE(r.periodo_fim,(r.importado_em AT TIME ZONE 'America/Fortaleza')::date) AS referencia
+    FROM ca_relatorio_itens i JOIN ca_relatorios r ON r.id=i.relatorio_id
+    WHERE i.ocorrencia_id=o.id AND r.excluido_em IS NULL
+    ORDER BY COALESCE(r.periodo_fim,(r.importado_em AT TIME ZONE 'America/Fortaleza')::date) DESC,r.id DESC LIMIT 1
+   ) alt ON TRUE WHERE o.ultimo_relatorio_id=$1 AND o.arquivado_em IS NULL
+  ) UPDATE ca_ocorrencias o SET ultimo_relatorio_id=s.relatorio_id,
+   codigo_original=CASE WHEN o.resolvido_em IS NULL THEN COALESCE(s.codigo_original,o.codigo_original) ELSE o.codigo_original END,
+   descricao=CASE WHEN o.resolvido_em IS NULL THEN COALESCE(s.descricao,o.descricao) ELSE o.descricao END,
+   quantidade=CASE WHEN o.resolvido_em IS NULL THEN COALESCE(s.quantidade,o.quantidade) ELSE o.quantidade END,
+   recebimento=CASE WHEN o.resolvido_em IS NULL AND s.relatorio_id IS NOT NULL THEN s.recebimento ELSE o.recebimento END,
+   dsv=CASE WHEN o.resolvido_em IS NULL THEN COALESCE(s.dsv,o.dsv) ELSE o.dsv END,
+   referencia=CASE WHEN o.resolvido_em IS NULL THEN COALESCE(s.referencia,CASE WHEN o.inclusao_manual THEN o.data_inclusao ELSE o.referencia END) ELSE o.referencia END
+   FROM substitutos s WHERE o.id=s.id`,[id]);
+  const audit=await c.query(`INSERT INTO ca_eventos(ocorrencia_id,usuario_id,acao,status_resultante,observacao,detalhes)
+   SELECT DISTINCT o.id,$2::bigint,'RELATORIO_EXCLUIDO',o.status,$3::text,jsonb_build_object('relatorio_id',$1::bigint,'arquivado',o.arquivado_em IS NOT NULL)
+   FROM ca_relatorio_itens i JOIN ca_ocorrencias o ON o.id=i.ocorrencia_id WHERE i.relatorio_id=$1 RETURNING ocorrencia_id`,[id,user,motivo]);
+  return {id,arquivados:arquivados.rowCount,preservados:audit.rowCount-arquivados.rowCount};
+ });
 }
 function validarConferencia(acao,observacao,foto){
  if(!['conferido','abastecido','divergente','deposito','avaria','estoque','validade','outros'].includes(acao))fail('Resultado inválido.');
@@ -95,7 +140,7 @@ async function conferir(pool,id,user,acao,observacao,foto){
  return tx(pool,async c=>{
   await lock(c);
   const old=(await c.query('SELECT * FROM ca_ocorrencias WHERE id=$1 FOR UPDATE',[idValido(id)])).rows[0];
-  if(!old)fail('Produto não encontrado.',404);
+  if(!old||old.arquivado_em)fail('Produto não encontrado ou arquivado.',404);
   if(old.resolvido_em)fail('Esta ocorrência já foi concluída. Atualize a lista.',409);
   const r=(await c.query(`UPDATE ca_ocorrencias SET status=$2,resolvido_em=CASE WHEN $3 THEN NOW() ELSE NULL END,
    resolvido_por=CASE WHEN $3 THEN $4::bigint ELSE NULL END WHERE id=$1 RETURNING *`,[old.id,v.acao,v.positivo,user])).rows[0];
@@ -104,9 +149,29 @@ async function conferir(pool,id,user,acao,observacao,foto){
   return r;
  });
 }
+async function desconferir(pool,id,user,motivo){
+ id=idValido(id);motivo=String(motivo||'').trim();
+ if(!motivo||motivo.length>1000)fail('Informe o motivo da desconferência (até 1.000 caracteres).');
+ return tx(pool,async c=>{
+  await lock(c);
+  const old=(await c.query(`SELECT o.*, ${ultimaAcaoFisica('o')} AS ultima_acao_fisica FROM ca_ocorrencias o WHERE o.id=$1 FOR UPDATE`,[id])).rows[0];
+  if(!old||old.arquivado_em)fail('Produto não encontrado ou arquivado.',404);
+  if(!old.ultima_acao_fisica||old.ultima_acao_fisica==='DESCONFERIDO')fail('Não há conferência ativa para desfazer.',409);
+  const vendido=old.status==='venda';
+  if(!vendido){
+   const conflito=(await c.query('SELECT id FROM ca_ocorrencias WHERE codigo=$1 AND id<>$2 AND arquivado_em IS NULL AND resolvido_em IS NULL',[old.codigo,id])).rows[0];
+   if(conflito)fail('Já existe outra pendência para este produto. Consulte a ocorrência aberta.',409);
+  }
+  const status=vendido?'venda':'pendente';
+  const r=(await c.query(`UPDATE ca_ocorrencias SET status=$2,resolvido_em=CASE WHEN $2='venda' THEN resolvido_em ELSE NULL END,
+   resolvido_por=NULL WHERE id=$1 RETURNING *`,[id,status])).rows[0];
+  await c.query("INSERT INTO ca_eventos(ocorrencia_id,usuario_id,acao,status_resultante,observacao,detalhes) VALUES($1,$2,'DESCONFERIDO',$3,$4,jsonb_build_object('status_anterior',$5::text))",[id,user,status,motivo,old.status]);
+  return r;
+ });
+}
 async function recorrentes(query,f={}){
  const p=pagina(f.pagina),s=String(f.busca||'').trim().slice(0,120);
- const where="WHERE ($1='' OR codigo ILIKE '%'||$1||'%' OR codigo_original ILIKE '%'||$1||'%' OR descricao ILIKE '%'||$1||'%')";
+ const where="WHERE arquivado_em IS NULL AND ($1='' OR codigo ILIKE '%'||$1||'%' OR codigo_original ILIKE '%'||$1||'%' OR descricao ILIKE '%'||$1||'%')";
  const n=qtd((await query('SELECT COUNT(DISTINCT codigo)::int n FROM ca_ocorrencias '+where,[s])).rows[0]?.n);
  const page=Math.min(p,Math.max(1,Math.ceil(n/30)));
  const itens=(await query(`SELECT codigo,(array_agg(descricao ORDER BY id DESC))[1] AS descricao,COUNT(*)::int AS ocorrencias,
@@ -147,9 +212,9 @@ async function sincronizar(pool){
       SELECT d.data_movimento,d.quantidade_vendida,d.codigo_produto,a.hash,a.arquivo,d.origem
       FROM gz_vendas_diarias d LEFT JOIN gz_vendas_diarias_arquivos a ON a.loja=d.loja AND a.data_movimento=d.data_movimento
       WHERE d.loja=1 AND d.codigo_produto=COALESCE(m.canon,o.codigo) AND d.data_movimento>o.referencia
-        AND NOT EXISTS (SELECT 1 FROM ca_ocorrencias h WHERE h.codigo=o.codigo AND h.id>o.id AND h.referencia<d.data_movimento) AND d.data_movimento<=${HOJE} AND d.quantidade_vendida>0
+        AND NOT EXISTS (SELECT 1 FROM ca_ocorrencias h WHERE h.codigo=o.codigo AND h.arquivado_em IS NULL AND h.id>o.id AND h.referencia<d.data_movimento) AND d.data_movimento<=${HOJE} AND d.quantidade_vendida>0
       ORDER BY d.data_movimento LIMIT 1
-    ) v ON TRUE WHERE o.data_venda IS NULL AND (o.resolvido_em IS NULL OR o.status IN ('conferido','abastecido')) AND m.n<=1
+    ) v ON TRUE WHERE o.arquivado_em IS NULL AND o.data_venda IS NULL AND (o.resolvido_em IS NULL OR o.status IN ('conferido','abastecido')) AND m.n<=1
    ), atualizados AS (
      UPDATE ca_ocorrencias o SET status='venda',resolvido_em=COALESCE(o.resolvido_em,NOW()),data_venda=c.data_movimento,quantidade_venda=c.quantidade_vendida
      FROM candidatos c WHERE o.id=c.id AND o.data_venda IS NULL RETURNING o.id,c.data_movimento,c.quantidade_vendida,c.hash,c.arquivo,c.codigo_produto,c.origem
@@ -179,14 +244,14 @@ async function dadosMes(query,m){
   COALESCE(e.status_resultante,'pendente') AS status_mes
  FROM ca_ocorrencias o CROSS JOIN limites l LEFT JOIN LATERAL (
   SELECT e.status_resultante FROM ca_eventos e WHERE e.ocorrencia_id=o.id AND e.criado_em<(l.fim::timestamp AT TIME ZONE 'America/Fortaleza') ORDER BY e.id DESC LIMIT 1
- ) e ON TRUE WHERE o.data_inclusao<l.fim AND (o.resolvido_em IS NULL OR o.resolvido_em>=(l.inicio::timestamp AT TIME ZONE 'America/Fortaleza') OR EXISTS(SELECT 1 FROM ca_eventos v WHERE v.ocorrencia_id=o.id AND v.acao='VENDA_IDENTIFICADA' AND v.criado_em>=(l.inicio::timestamp AT TIME ZONE 'America/Fortaleza') AND v.criado_em<(l.fim::timestamp AT TIME ZONE 'America/Fortaleza')))
+ ) e ON TRUE WHERE o.arquivado_em IS NULL AND o.data_inclusao<l.fim AND (o.resolvido_em IS NULL OR o.resolvido_em>=(l.inicio::timestamp AT TIME ZONE 'America/Fortaleza') OR EXISTS(SELECT 1 FROM ca_eventos v WHERE v.ocorrencia_id=o.id AND v.acao='VENDA_IDENTIFICADA' AND v.criado_em>=(l.inicio::timestamp AT TIME ZONE 'America/Fortaleza') AND v.criado_em<(l.fim::timestamp AT TIME ZONE 'America/Fortaleza')))
  ORDER BY o.id`,[mes])).rows;
  return {fechado:false,resumo:resumo(rows,mes),itens:rows};
 }
 async function dashboard(query,m){
  const d=await dadosMes(query,m||mesAtual());
- const aberta=(await query("SELECT COUNT(*)::int AS total,COUNT(*) FILTER(WHERE status='divergente')::int AS divergentes,COUNT(*) FILTER(WHERE status='deposito')::int AS deposito FROM ca_ocorrencias WHERE resolvido_em IS NULL")).rows[0];
- const contagem=(await query("SELECT COUNT(*)::int AS todos,COUNT(*) FILTER(WHERE status='venda')::int AS venda,COUNT(*) FILTER(WHERE EXISTS(SELECT 1 FROM ca_eventos e WHERE e.ocorrencia_id=ca_ocorrencias.id AND e.acao IN ('CONFERIDO','ABASTECIDO')))::int AS fisicos FROM ca_ocorrencias")).rows[0];
+ const aberta=(await query("SELECT COUNT(*)::int AS total,COUNT(*) FILTER(WHERE status='divergente')::int AS divergentes,COUNT(*) FILTER(WHERE status='deposito')::int AS deposito FROM ca_ocorrencias WHERE arquivado_em IS NULL AND resolvido_em IS NULL")).rows[0];
+ const contagem=(await query(`SELECT COUNT(*)::int AS todos,COUNT(*) FILTER(WHERE status='venda')::int AS venda,COUNT(*) FILTER(WHERE COALESCE(${ultimaAcaoFisica('ca_ocorrencias')} IN ('CONFERIDO','ABASTECIDO'),FALSE))::int AS fisicos FROM ca_ocorrencias WHERE arquivado_em IS NULL`)).rows[0];
  const sync=(await query('SELECT * FROM ca_sync WHERE id=1')).rows[0]||null;
  const arquivos=(await query('SELECT MAX(data_movimento)::text AS ultima_data FROM gz_vendas_diarias WHERE loja=1')).rows[0];
  return {resumo:d.resumo,fechado:d.fechado,fechado_em:d.fechado_em||null,aberta,contagem,sync,ultima_data:arquivos?.ultima_data||null};
@@ -217,11 +282,11 @@ async function adicionarManual(pool,user,body){
  if(!codigo||codigo.length>40||!motivo||motivo.length>1000)fail('Selecione o produto e informe o motivo (até 1.000 caracteres).');
  return tx(pool,async c=>{await lock(c);
  const produto=(await c.query(`SELECT * FROM (${CATALOGO}) c WHERE codigo_produto=$1`,[codigo])).rows[0];if(!produto)fail('Produto não localizado no cadastro.',404);
- const existente=(await c.query('SELECT id FROM ca_ocorrencias WHERE codigo=$1 AND resolvido_em IS NULL',[codigo])).rows[0];
+ const existente=(await c.query('SELECT id FROM ca_ocorrencias WHERE codigo=$1 AND arquivado_em IS NULL AND resolvido_em IS NULL',[codigo])).rows[0];
  if(existente)fail('Este produto já está em acompanhamento. Consulte a ocorrência existente.',409);
  const r=(await c.query(`INSERT INTO ca_ocorrencias(codigo,codigo_original,descricao,quantidade,dsv,referencia,inclusao_manual) VALUES($1,$2,$3,0,0,${HOJE},TRUE) RETURNING *`,[codigo,produto.codigo_ean||codigo,produto.descricao])).rows[0];
  await c.query("INSERT INTO ca_eventos(ocorrencia_id,usuario_id,acao,status_resultante,observacao) VALUES($1,$2,'INCLUIDO_MANUAL','pendente',$3)",[r.id,user,motivo]);return r;
  });
 }
 
-module.exports={buscarProdutos,adicionarManual,importar,existente,fila,relatorios,verRelatorio,conferir,validarConferencia,recorrentes,historico,sincronizar,dadosMes,dashboard,fechar,mesValido,mesAtual,resumo,idValido,tx};
+module.exports={excluirRelatorio,desconferir,buscarProdutos,adicionarManual,importar,existente,fila,relatorios,verRelatorio,conferir,validarConferencia,recorrentes,historico,sincronizar,dadosMes,dashboard,fechar,mesValido,mesAtual,resumo,idValido,tx};

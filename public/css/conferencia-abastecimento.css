@@ -86,7 +86,7 @@
 .ca-status.venda{background:#ccebd5;color:#166534}.ca-status.conferido,.ca-status.abastecido{background:#dbeafe;color:#1d4ed8}.ca-status.avaria,.ca-status.estoque,.ca-status.validade{background:#fee2e2;color:#991b1b}.ca-status.outros{background:#ede9fe;color:#6b21a8}
 #conferenciaAbastecimentoPanel button.ca-stat{text-align:left;cursor:pointer;font:inherit}#conferenciaAbastecimentoPanel button.ca-stat[aria-pressed=true]{outline:2px solid #176a9e;outline-offset:-2px}
 @media(min-width:901px){#conferenciaAbastecimentoPanel .ca-summary{grid-template-columns:repeat(5,minmax(0,1fr))}}
-/* V74.116: tabela de conferência densa, com cabeçalho fixo na área rolável. */
+/* V74.119: tabela de conferência densa, com cabeçalho fixo na área rolável. */
 #conferenciaAbastecimentoPanel .ca-compact-wrap{max-height:clamp(240px,calc(100dvh - 240px),900px);overflow:auto;border:1px solid #dbe4ed;border-radius:8px;background:white;min-width:0}
 #conferenciaAbastecimentoPanel .ca-compact-table{width:100%;min-width:850px;border-collapse:separate;border-spacing:0;table-layout:fixed;font-size:12px;color:#17344b}
 #conferenciaAbastecimentoPanel .ca-compact-table th{position:sticky;top:0;z-index:2;background:#e8eff6;text-align:left;padding:9px 7px;border-bottom:1px solid #c7d6e2;white-space:nowrap}
@@ -96,3 +96,26 @@
 #conferenciaAbastecimentoPanel .ca-compact-table .ca-actions{flex-wrap:nowrap;justify-content:flex-start;gap:4px}#conferenciaAbastecimentoPanel .ca-compact-table .ca-btn{min-height:28px;padding:5px 7px;font-size:11px;border-radius:5px;white-space:nowrap}#conferenciaAbastecimentoPanel .ca-compact-table .ca-status{padding:2px 5px;font-size:10px;white-space:normal}
 #conferenciaAbastecimentoPanel .ca-compact-row.venda{background:#e5f5e9}#conferenciaAbastecimentoPanel .ca-compact-row.venda td:first-child{border-color:#16803d}#conferenciaAbastecimentoPanel .ca-compact-row.conferido,#conferenciaAbastecimentoPanel .ca-compact-row.abastecido{background:#eaf2fc}#conferenciaAbastecimentoPanel .ca-compact-row.conferido td:first-child,#conferenciaAbastecimentoPanel .ca-compact-row.abastecido td:first-child{border-color:#2563eb}#conferenciaAbastecimentoPanel .ca-compact-row.avaria,#conferenciaAbastecimentoPanel .ca-compact-row.estoque,#conferenciaAbastecimentoPanel .ca-compact-row.validade,#conferenciaAbastecimentoPanel .ca-compact-row.divergente{background:#fff0ef}#conferenciaAbastecimentoPanel .ca-compact-row.outros{background:#f4edfc}#conferenciaAbastecimentoPanel .ca-compact-row.deposito{background:#eef1f7}
 #conferenciaAbastecimentoPanel .ca-fila .ca-filter{padding:8px;margin:6px 0;gap:8px}#conferenciaAbastecimentoPanel .ca-fila .ca-filter input,#conferenciaAbastecimentoPanel .ca-fila .ca-filter select{min-height:34px;padding:5px 8px}#conferenciaAbastecimentoPanel .ca-fila .ca-filter .ca-btn{min-height:34px;padding:6px 10px}
+
+/* V74.119 — ações alinhadas e histórico de importações. */
+#conferenciaAbastecimentoPanel .ca-compact-table{min-width:1000px}
+#conferenciaAbastecimentoPanel .ca-compact-table th:first-child{width:27%}
+#conferenciaAbastecimentoPanel .ca-compact-table th:nth-child(2){width:5%}
+#conferenciaAbastecimentoPanel .ca-compact-table th:nth-child(3){width:11%}
+#conferenciaAbastecimentoPanel .ca-compact-table th:nth-child(4){width:5%}
+#conferenciaAbastecimentoPanel .ca-compact-table th:nth-child(5){width:10%}
+#conferenciaAbastecimentoPanel .ca-compact-table th:nth-child(6){width:16%}
+#conferenciaAbastecimentoPanel .ca-compact-table .ca-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}
+#conferenciaAbastecimentoPanel .ca-compact-table .ca-btn{width:100%;min-width:0;padding:5px 2px;font-size:11px;min-height:30px}
+#conferenciaAbastecimentoPanel .ca-compact-table td,#conferenciaAbastecimentoPanel .ca-compact-table th{box-sizing:border-box}
+.ca-btn.ca-danger-outline{color:#a62624;border-color:#e3b4b2;background:#fff}
+.ca-btn.ca-danger-outline:hover{background:#ffebea}
+.ca-btn.ca-danger{color:#fff;background:#b42318;border-color:#b42318}
+.ca-btn.ca-danger:hover{background:#951c13}
+.ca-status.arquivado{color:#6b7280;background:#e5e7eb}
+.ca-import-history .ca-table{min-width:860px}
+.ca-import-history .ca-table td{vertical-align:middle;padding:7px 10px}
+.ca-import-history .ca-table small{display:block;color:#64748b;margin-top:3px;font-size:11px}
+.ca-import-history .ca-table .ca-actions{flex-wrap:nowrap;justify-content:flex-start}
+.ca-import-history .ca-table .ca-btn{min-height:30px;padding:5px 10px;font-size:12px}
+.ca-report-deleted{background:#f1f3f5}

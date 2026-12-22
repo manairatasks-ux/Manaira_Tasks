@@ -9,7 +9,7 @@ const router=express.Router();
 router.use(auth,requireModuleAccess('conferencia_abastecimento'));
 const wrap=fn=>(req,res,next)=>Promise.resolve(fn(req,res)).catch(next);
 const manager=req=>['administrador_principal','administrador','gerente','encarregado'].includes(String(req.user?.perfil||'').toLowerCase());
-const admin=(req,res,next)=>manager(req)?next():res.status(403).json({error:'Somente a gestão pode importar relatórios e fechar meses.'});
+const admin=(req,res,next)=>manager(req)?next():res.status(403).json({error:'Somente a gestão pode importar ou excluir relatórios e fechar meses.'});
 const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:8*1024*1024,files:1,fields:6,fieldSize:2048}});
 const prep=req=>preparar(req.file,String(req.body.tipo||''));
 function formatoFoto(buffer){
@@ -43,13 +43,21 @@ router.get('/dashboard',wrap(async(req,res)=>res.json(await s.dashboard(query,re
 router.get('/produtos',wrap(async(req,res)=>res.json(await s.buscarProdutos(query,req.query.busca))));
 router.post('/manual',wrap(async(req,res)=>res.status(201).json(await s.adicionarManual(pool,req.user.id,req.body||{}))));
 router.get('/fila',wrap(async(req,res)=>res.json(await s.fila(query,req.query))));
-router.get('/relatorios',wrap(async(req,res)=>res.json(await s.relatorios(query,req.query.pagina))));
+router.get('/relatorios',wrap(async(req,res)=>res.json(await s.relatorios(query,req.query.pagina,req.query))));
 router.get('/relatorios/:id',wrap(async(req,res)=>res.json(await s.verRelatorio(query,req.params.id))));
+router.delete('/relatorios/:id',admin,wrap(async(req,res)=>{
+ if(req.body?.confirmar!==true)fail('Confirme a exclusão do relatório.');
+ res.json(await s.excluirRelatorio(pool,req.params.id,req.user.id,req.body.motivo));
+}));
+router.post('/desconferir/:id',wrap(async(req,res)=>{
+ if(req.body?.confirmar!==true)fail('Confirme a desconferência.');
+ res.json(await s.desconferir(pool,req.params.id,req.user.id,req.body.motivo));
+}));
 router.post('/previa',admin,upload.single('arquivo'),wrap(async(req,res)=>{const r=await prep(req);res.json({...r,existente:await s.existente(query,r)});}));
 router.post('/importar',admin,upload.single('arquivo'),wrap(async(req,res)=>{const r=await prep(req);res.status(201).json(await s.importar(pool,r,req.user.id,req.body.previa_hash));}));
 router.post('/conferir/:id',upload.single('foto'),wrap(async(req,res)=>{
  const id=s.idValido(req.params.id);s.validarConferencia(req.body.acao,req.body.observacao,req.file);
- const item=(await query('SELECT resolvido_em FROM ca_ocorrencias WHERE id=$1',[id])).rows[0];
+ const item=(await query('SELECT resolvido_em FROM ca_ocorrencias WHERE id=$1 AND arquivado_em IS NULL',[id])).rows[0];
  if(!item)fail('Produto não encontrado.',404);
  if(item.resolvido_em)fail('Esta ocorrência já foi concluída. Atualize a lista.',409);
  let f=null,result;

@@ -15,7 +15,6 @@ CREATE TABLE IF NOT EXISTS ca_ocorrencias (
  resolvido_em TIMESTAMPTZ, resolvido_por BIGINT, data_venda DATE, quantidade_venda NUMERIC(18,3),
  CONSTRAINT ca_estado_resolucao CHECK ((status IN ('pendente','divergente','deposito'))=(resolvido_em IS NULL))
 );
-CREATE UNIQUE INDEX IF NOT EXISTS ca_ocorrencias_abertas_codigo ON ca_ocorrencias(codigo) WHERE resolvido_em IS NULL;
 CREATE INDEX IF NOT EXISTS ca_ocorrencias_abertas ON ca_ocorrencias(status,dsv DESC,id) WHERE resolvido_em IS NULL;
 CREATE INDEX IF NOT EXISTS ca_ocorrencias_codigo ON ca_ocorrencias(codigo,criado_em DESC);
 CREATE INDEX IF NOT EXISTS ca_ocorrencias_datas ON ca_ocorrencias(data_inclusao,resolvido_em);
@@ -52,3 +51,31 @@ ALTER TABLE ca_ocorrencias DROP CONSTRAINT IF EXISTS ca_ocorrencias_status_check
 ALTER TABLE ca_ocorrencias ADD CONSTRAINT ca_ocorrencias_status_check CHECK(status IN ('pendente','divergente','deposito','conferido','abastecido','venda','avaria','estoque','validade','outros'));
 ALTER TABLE ca_ocorrencias DROP CONSTRAINT IF EXISTS ca_estado_resolucao;
 ALTER TABLE ca_ocorrencias ADD CONSTRAINT ca_estado_resolucao CHECK ((status IN ('pendente','divergente','deposito','avaria','estoque','validade','outros'))=(resolvido_em IS NULL));
+
+-- V74.117: exclusão lógica auditável e reimportação segura.
+ALTER TABLE ca_relatorios ADD COLUMN IF NOT EXISTS excluido_em TIMESTAMPTZ;
+ALTER TABLE ca_relatorios ADD COLUMN IF NOT EXISTS excluido_por BIGINT;
+ALTER TABLE ca_relatorios ADD COLUMN IF NOT EXISTS motivo_exclusao TEXT;
+ALTER TABLE ca_ocorrencias ADD COLUMN IF NOT EXISTS arquivado_em TIMESTAMPTZ;
+ALTER TABLE ca_relatorios DROP CONSTRAINT IF EXISTS ca_relatorios_hash_conteudo_key;
+CREATE UNIQUE INDEX IF NOT EXISTS ca_relatorios_hash_ativo ON ca_relatorios(hash_conteudo) WHERE excluido_em IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS ca_ocorrencias_abertas_ativas_codigo ON ca_ocorrencias(codigo) WHERE resolvido_em IS NULL AND arquivado_em IS NULL;
+DROP INDEX IF EXISTS ca_ocorrencias_abertas_codigo;
+
+-- V74.119: retira da fila itens remanescentes das importacoes ja excluidas.
+-- Idempotente: so arquiva ocorrencias nao manuais, vinculadas a uma importacao
+-- excluida e SEM qualquer vinculacao ativa. Mantem dados, vendas, fotos e eventos.
+WITH arquivados AS (
+ UPDATE ca_ocorrencias o SET arquivado_em=NOW(),ultimo_relatorio_id=NULL
+ WHERE o.arquivado_em IS NULL AND NOT o.inclusao_manual
+ AND EXISTS(SELECT 1 FROM ca_relatorio_itens i JOIN ca_relatorios r ON r.id=i.relatorio_id
+            WHERE i.ocorrencia_id=o.id AND r.excluido_em IS NOT NULL)
+ AND NOT EXISTS(SELECT 1 FROM ca_relatorio_itens i JOIN ca_relatorios r ON r.id=i.relatorio_id
+                WHERE i.ocorrencia_id=o.id AND r.excluido_em IS NULL)
+ RETURNING o.id,o.status
+)
+INSERT INTO ca_eventos(ocorrencia_id,acao,status_resultante,observacao,detalhes)
+ SELECT id,'ARQUIVADO_IMPORTACAO_EXCLUIDA',status,
+ 'Retirado da fila na atualizacao: todas as importacoes vinculadas ja estavam excluidas.',
+ jsonb_build_object('versao','74.119','arquivado',TRUE)
+ FROM arquivados;

@@ -11,7 +11,7 @@ const pedidosSync=require('./modules/pedidos-galpao/pedidos-galpao.service');
     await require('./modules/manaira-ia/routes').initIaJobs();
     await pedidosSync.init();
     pedidosSync.startScheduler();
-    app.listen(port,()=>{ console.log(`Manaíra Board V74.113 rodando na porta ${port}`); require('./modules/conferencia-abastecimento/scheduler').start(); });
+    app.listen(port,()=>{ console.log(`Manaíra Board V74.119 rodando na porta ${port}`); require('./modules/conferencia-abastecimento/scheduler').start(); });
   }catch(err){
     console.error('Erro ao iniciar a aplicação:',err);
     process.exit(1);
