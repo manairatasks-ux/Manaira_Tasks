@@ -2,7 +2,7 @@
 const {fail}=require('./parser');
 const LOCK=74112;
 const HOJE="(NOW() AT TIME ZONE 'America/Fortaleza')::date";
-const ABERTOS=['pendente','divergente','deposito'];
+const ABERTOS=['pendente','divergente','deposito','avaria','estoque','validade','outros'];
 const FINAIS=['conferido','abastecido','venda'];
 const estados=[...ABERTOS,...FINAIS];
 const qtd=v=>Number(v||0);
@@ -55,20 +55,20 @@ async function importar(pool,r,user,hash){
  });
 }
 async function fila(query,f={}){
- const page=pagina(f.pagina),busca=String(f.busca||'').trim().slice(0,120),status=f.status||'abertos',tipo=f.tipo||'todos';
- if(!['todos','abertos',...estados].includes(status)||!['todos','recebidos','sem_venda'].includes(tipo))fail('Filtro inválido.');
+ const page=pagina(f.pagina),busca=String(f.busca||'').trim().slice(0,120),status=f.status||'todos',tipo=f.tipo||'todos';
+ if(!['todos','abertos','fisicos',...estados].includes(status)||!['todos','recebidos','sem_venda','manual'].includes(tipo))fail('Filtro inválido.');
  const ordenar=f.ordem==='az'?'o.descricao ASC,o.id':f.ordem==='antigos'?'o.criado_em ASC,o.id':'o.dsv DESC,o.data_inclusao ASC,o.id';
  const p=[status,busca,tipo,30,(page-1)*30];
- const where=`WHERE ($1='todos' OR ($1='abertos' AND o.resolvido_em IS NULL) OR o.status=$1)
+ const where=`WHERE ($1='todos' OR ($1='abertos' AND o.resolvido_em IS NULL) OR ($1='fisicos' AND EXISTS(SELECT 1 FROM ca_eventos e WHERE e.ocorrencia_id=o.id AND e.acao IN ('CONFERIDO','ABASTECIDO'))) OR o.status=$1)
    AND ($2='' OR o.codigo ILIKE '%'||$2||'%' OR o.codigo_original ILIKE '%'||$2||'%' OR o.descricao ILIKE '%'||$2||'%')
-   AND ($3='todos' OR EXISTS(SELECT 1 FROM ca_relatorio_itens i JOIN ca_relatorios r ON r.id=i.relatorio_id WHERE i.ocorrencia_id=o.id AND r.tipo=$3))`;
+   AND ($3='todos' OR ($3='manual' AND o.inclusao_manual) OR EXISTS(SELECT 1 FROM ca_relatorio_itens i JOIN ca_relatorios r ON r.id=i.relatorio_id WHERE i.ocorrencia_id=o.id AND r.tipo=$3))`;
  const total=qtd((await query('SELECT COUNT(*)::int AS n FROM ca_ocorrencias o '+where,p.slice(0,3))).rows[0]?.n);
  const pg=Math.min(page,Math.max(1,Math.ceil(total/30)));p[4]=(pg-1)*30;
- const rows=(await query(`SELECT o.*,r.tipo, u.nome AS responsavel,ev.observacao AS ultima_observacao,
+ const rows=(await query(`SELECT o.*,EXISTS(SELECT 1 FROM ca_eventos e WHERE e.ocorrencia_id=o.id AND e.acao IN ('CONFERIDO','ABASTECIDO')) AS conferido_fisicamente,CASE WHEN o.inclusao_manual THEN 'manual' ELSE r.tipo END AS tipo, u.nome AS responsavel,ev.observacao AS ultima_observacao,
    (SELECT COUNT(*)::int FROM ca_ocorrencias h WHERE h.codigo=o.codigo) AS ocorrencias
-   FROM ca_ocorrencias o JOIN ca_relatorios r ON r.id=o.ultimo_relatorio_id LEFT JOIN usuarios u ON u.id=o.resolvido_por
+   FROM ca_ocorrencias o LEFT JOIN ca_relatorios r ON r.id=o.ultimo_relatorio_id LEFT JOIN usuarios u ON u.id=o.resolvido_por
    LEFT JOIN LATERAL (SELECT observacao FROM ca_eventos WHERE ocorrencia_id=o.id AND observacao IS NOT NULL ORDER BY id DESC LIMIT 1) ev ON TRUE
-   ${where} ORDER BY ${ordenar} LIMIT $4 OFFSET $5`,p)).rows;
+   ${where} ORDER BY (o.resolvido_em IS NOT NULL),${ordenar} LIMIT $4 OFFSET $5`,p)).rows;
  return {itens:rows,total,pagina:pg,paginas:Math.max(1,Math.ceil(total/30))};
 }
 async function relatorios(query,p=1){
@@ -82,11 +82,11 @@ async function verRelatorio(query,id){
  return {...r,itens};
 }
 function validarConferencia(acao,observacao,foto){
- if(!['conferido','abastecido','divergente','deposito'].includes(acao))fail('Resultado inválido.');
+ if(!['conferido','abastecido','divergente','deposito','avaria','estoque','validade','outros'].includes(acao))fail('Resultado inválido.');
  const obs=String(observacao||'').trim();
  if(obs.length>1000)fail('Observação excede 1.000 caracteres.');
  const positivo=acao==='conferido'||acao==='abastecido';
- if(positivo&&!foto)fail('Foto do produto na prateleira obrigatória.');
+ if(!foto)fail('Evidência fotográfica obrigatória.');
  if(!positivo&&!obs)fail('Informe o motivo ou localização encontrada.');
  return {acao,obs,positivo};
 }
@@ -115,17 +115,17 @@ async function recorrentes(query,f={}){
    COUNT(*) FILTER(WHERE status='abastecido')::int AS abastecidos,
    COUNT(*) FILTER(WHERE status='venda')::int AS vendas,
    COUNT(*) FILTER(WHERE resolvido_em IS NULL)::int AS pendentes,
-   COUNT(*) FILTER(WHERE EXISTS(SELECT 1 FROM ca_eventos e WHERE e.ocorrencia_id=ca_ocorrencias.id AND e.acao IN ('DIVERGENTE','DEPOSITO')))::int AS ocorrencias_com_falha,
+   COUNT(*) FILTER(WHERE EXISTS(SELECT 1 FROM ca_eventos e WHERE e.ocorrencia_id=ca_ocorrencias.id AND e.acao IN ('DIVERGENTE','DEPOSITO','AVARIA','ESTOQUE','VALIDADE','OUTROS')))::int AS ocorrencias_com_falha,
    MAX(criado_em) AS ultima_ocorrencia
    FROM ca_ocorrencias ${where} GROUP BY codigo ORDER BY ocorrencias DESC,encontrados DESC,codigo LIMIT 30 OFFSET $2`,[s,(page-1)*30])).rows;
  return {itens,total:n,pagina:page,paginas:Math.max(1,Math.ceil(n/30))};
 }
 async function historico(query,codigo){
  if(!/^\d{1,40}$/.test(String(codigo)))fail('Código inválido.');
- const ocorrencias=(await query('SELECT * FROM ca_ocorrencias WHERE codigo=$1 ORDER BY id DESC LIMIT 200',[codigo])).rows;
+ const ocorrencias=(await query('SELECT * FROM ca_ocorrencias WHERE codigo=$1 ORDER BY id DESC ',[codigo])).rows;
  const eventos=(await query(`SELECT e.id,e.ocorrencia_id,e.acao,e.status_resultante,e.observacao,e.criado_em,e.detalhes,
     (e.foto_id IS NOT NULL) AS tem_foto,u.nome FROM ca_eventos e JOIN ca_ocorrencias o ON o.id=e.ocorrencia_id
-    LEFT JOIN usuarios u ON u.id=e.usuario_id WHERE o.codigo=$1 ORDER BY e.id DESC LIMIT 1000`,[codigo])).rows;
+    LEFT JOIN usuarios u ON u.id=e.usuario_id WHERE o.codigo=$1 ORDER BY e.id DESC `,[codigo])).rows;
  return {ocorrencias,eventos};
 }
 async function sincronizar(pool){
@@ -147,12 +147,12 @@ async function sincronizar(pool){
       SELECT d.data_movimento,d.quantidade_vendida,d.codigo_produto,a.hash,a.arquivo,d.origem
       FROM gz_vendas_diarias d LEFT JOIN gz_vendas_diarias_arquivos a ON a.loja=d.loja AND a.data_movimento=d.data_movimento
       WHERE d.loja=1 AND d.codigo_produto=COALESCE(m.canon,o.codigo) AND d.data_movimento>o.referencia
-        AND d.data_movimento<=${HOJE} AND d.quantidade_vendida>0
+        AND NOT EXISTS (SELECT 1 FROM ca_ocorrencias h WHERE h.codigo=o.codigo AND h.id>o.id AND h.referencia<d.data_movimento) AND d.data_movimento<=${HOJE} AND d.quantidade_vendida>0
       ORDER BY d.data_movimento LIMIT 1
-    ) v ON TRUE WHERE o.resolvido_em IS NULL AND m.n<=1
+    ) v ON TRUE WHERE o.data_venda IS NULL AND (o.resolvido_em IS NULL OR o.status IN ('conferido','abastecido')) AND m.n<=1
    ), atualizados AS (
-     UPDATE ca_ocorrencias o SET status='venda',resolvido_em=NOW(),data_venda=c.data_movimento,quantidade_venda=c.quantidade_vendida
-     FROM candidatos c WHERE o.id=c.id AND o.resolvido_em IS NULL RETURNING o.id,c.data_movimento,c.quantidade_vendida,c.hash,c.arquivo,c.codigo_produto,c.origem
+     UPDATE ca_ocorrencias o SET status='venda',resolvido_em=COALESCE(o.resolvido_em,NOW()),data_venda=c.data_movimento,quantidade_venda=c.quantidade_vendida
+     FROM candidatos c WHERE o.id=c.id AND o.data_venda IS NULL RETURNING o.id,c.data_movimento,c.quantidade_vendida,c.hash,c.arquivo,c.codigo_produto,c.origem
    ) INSERT INTO ca_eventos(ocorrencia_id,acao,status_resultante,detalhes)
      SELECT id,'VENDA_IDENTIFICADA','venda',jsonb_build_object('data',data_movimento,'quantidade',quantidade_vendida,'codigo_gz',codigo_produto,'arquivo',arquivo,'hash',hash,'origem',origem) FROM atualizados RETURNING ocorrencia_id`);
   await c.query(`INSERT INTO ca_sync(id,atualizado_em,ultima_data,resolvidos) VALUES(1,NOW(),$1,$2)
@@ -179,16 +179,17 @@ async function dadosMes(query,m){
   COALESCE(e.status_resultante,'pendente') AS status_mes
  FROM ca_ocorrencias o CROSS JOIN limites l LEFT JOIN LATERAL (
   SELECT e.status_resultante FROM ca_eventos e WHERE e.ocorrencia_id=o.id AND e.criado_em<(l.fim::timestamp AT TIME ZONE 'America/Fortaleza') ORDER BY e.id DESC LIMIT 1
- ) e ON TRUE WHERE o.data_inclusao<l.fim AND (o.resolvido_em IS NULL OR o.resolvido_em>=(l.inicio::timestamp AT TIME ZONE 'America/Fortaleza'))
+ ) e ON TRUE WHERE o.data_inclusao<l.fim AND (o.resolvido_em IS NULL OR o.resolvido_em>=(l.inicio::timestamp AT TIME ZONE 'America/Fortaleza') OR EXISTS(SELECT 1 FROM ca_eventos v WHERE v.ocorrencia_id=o.id AND v.acao='VENDA_IDENTIFICADA' AND v.criado_em>=(l.inicio::timestamp AT TIME ZONE 'America/Fortaleza') AND v.criado_em<(l.fim::timestamp AT TIME ZONE 'America/Fortaleza')))
  ORDER BY o.id`,[mes])).rows;
  return {fechado:false,resumo:resumo(rows,mes),itens:rows};
 }
 async function dashboard(query,m){
  const d=await dadosMes(query,m||mesAtual());
  const aberta=(await query("SELECT COUNT(*)::int AS total,COUNT(*) FILTER(WHERE status='divergente')::int AS divergentes,COUNT(*) FILTER(WHERE status='deposito')::int AS deposito FROM ca_ocorrencias WHERE resolvido_em IS NULL")).rows[0];
+ const contagem=(await query("SELECT COUNT(*)::int AS todos,COUNT(*) FILTER(WHERE status='venda')::int AS venda,COUNT(*) FILTER(WHERE EXISTS(SELECT 1 FROM ca_eventos e WHERE e.ocorrencia_id=ca_ocorrencias.id AND e.acao IN ('CONFERIDO','ABASTECIDO')))::int AS fisicos FROM ca_ocorrencias")).rows[0];
  const sync=(await query('SELECT * FROM ca_sync WHERE id=1')).rows[0]||null;
  const arquivos=(await query('SELECT MAX(data_movimento)::text AS ultima_data FROM gz_vendas_diarias WHERE loja=1')).rows[0];
- return {resumo:d.resumo,fechado:d.fechado,fechado_em:d.fechado_em||null,aberta,sync,ultima_data:arquivos?.ultima_data||null};
+ return {resumo:d.resumo,fechado:d.fechado,fechado_em:d.fechado_em||null,aberta,contagem,sync,ultima_data:arquivos?.ultima_data||null};
 }
 async function fechar(pool,m,user){
  const mes=mesValido(m);
@@ -202,4 +203,25 @@ async function fechar(pool,m,user){
   return d.resumo;
  });
 }
-module.exports={importar,existente,fila,relatorios,verRelatorio,conferir,validarConferencia,recorrentes,historico,sincronizar,dadosMes,dashboard,fechar,mesValido,mesAtual,resumo,idValido,tx};
+
+const CATALOGO=`SELECT DISTINCT ON (codigo_produto) codigo_produto,codigo_ean,descricao FROM (
+ SELECT codigo_produto,codigo_ean,descricao,0 AS prioridade FROM gz_produto_fornecedor_importado WHERE loja=1
+ UNION ALL SELECT codigo_produto,codigo_ean,descricao,1 FROM gz_catalogo_produtos
+ ) c WHERE NULLIF(descricao,'') IS NOT NULL ORDER BY codigo_produto,prioridade`;
+async function buscarProdutos(query,busca){
+ const b=String(busca||'').trim().slice(0,120);if(b.length<2)return [];
+ return (await query(`SELECT * FROM (${CATALOGO}) c WHERE codigo_produto ILIKE '%'||$1||'%' OR codigo_ean ILIKE '%'||$1||'%' OR descricao ILIKE '%'||$1||'%' ORDER BY (codigo_produto=$1 OR codigo_ean=$1) DESC,descricao LIMIT 30`,[b])).rows;
+}
+async function adicionarManual(pool,user,body){
+ const codigo=String(body.codigo||'').trim(),motivo=String(body.motivo||'').trim();
+ if(!codigo||codigo.length>40||!motivo||motivo.length>1000)fail('Selecione o produto e informe o motivo (até 1.000 caracteres).');
+ return tx(pool,async c=>{await lock(c);
+ const produto=(await c.query(`SELECT * FROM (${CATALOGO}) c WHERE codigo_produto=$1`,[codigo])).rows[0];if(!produto)fail('Produto não localizado no cadastro.',404);
+ const existente=(await c.query('SELECT id FROM ca_ocorrencias WHERE codigo=$1 AND resolvido_em IS NULL',[codigo])).rows[0];
+ if(existente)fail('Este produto já está em acompanhamento. Consulte a ocorrência existente.',409);
+ const r=(await c.query(`INSERT INTO ca_ocorrencias(codigo,codigo_original,descricao,quantidade,dsv,referencia,inclusao_manual) VALUES($1,$2,$3,0,0,${HOJE},TRUE) RETURNING *`,[codigo,produto.codigo_ean||codigo,produto.descricao])).rows[0];
+ await c.query("INSERT INTO ca_eventos(ocorrencia_id,usuario_id,acao,status_resultante,observacao) VALUES($1,$2,'INCLUIDO_MANUAL','pendente',$3)",[r.id,user,motivo]);return r;
+ });
+}
+
+module.exports={buscarProdutos,adicionarManual,importar,existente,fila,relatorios,verRelatorio,conferir,validarConferencia,recorrentes,historico,sincronizar,dadosMes,dashboard,fechar,mesValido,mesAtual,resumo,idValido,tx};

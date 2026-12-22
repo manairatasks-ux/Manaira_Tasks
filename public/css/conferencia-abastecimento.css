@@ -58,7 +58,7 @@
 
 /* Lista compacta no padrão Conferência Diária */
 .ca-shell{max-width:none;padding:22px;background:#f4f7fb;border-radius:12px;min-height:78vh}.ca-head h2{font-size:27px;color:#113756}.ca-tabs{padding:8px;background:white;border:1px solid #dce8f2;border-radius:8px}.ca-card{border-radius:10px;box-shadow:none}.ca-item{padding:9px 12px;border-radius:7px;border-left:4px solid #efaf32;gap:10px}.ca-item.conferido,.ca-item.abastecido,.ca-item.venda{border-left-color:#22a36b;background:#f0faf3}.ca-item.divergente{border-left-color:#cc3546;background:#fff5f5}.ca-item.deposito{border-left-color:#64748b}.ca-item h4{font-size:14px;margin:3px 0}.ca-item .ca-btn{min-height:36px;padding:8px 12px}.ca-item .ca-status{padding:3px 8px}.ca-list{gap:5px}.ca-details{gap:8px}@media(max-width:820px){.ca-shell{padding:12px}.ca-head h2{font-size:22px}.ca-item .ca-btn{min-height:44px}}
-/* V74.114: estrutura compacta baseada na Conferência Diária. */
+/* V74.115: estrutura compacta baseada na Conferência Diária. */
 #conferenciaAbastecimentoPanel .ca-shell{padding:12px 18px;gap:8px;min-height:0}
 #conferenciaAbastecimentoPanel .ca-head{align-items:center}
 #conferenciaAbastecimentoPanel .ca-head h2{font-size:20px;margin:0}
@@ -78,3 +78,11 @@
 #conferenciaAbastecimentoPanel .ca-details b{font-size:13px;overflow-wrap:anywhere}
 #conferenciaAbastecimentoPanel .ca-actions button{width:auto;min-width:0}
 @media(max-width:900px){#conferenciaAbastecimentoPanel .ca-summary{grid-template-columns:repeat(2,minmax(0,1fr))}#conferenciaAbastecimentoPanel .ca-item{grid-template-columns:10px minmax(0,1fr)}#conferenciaAbastecimentoPanel .ca-details,#conferenciaAbastecimentoPanel .ca-actions{grid-column:2}#conferenciaAbastecimentoPanel .ca-actions{justify-content:flex-start}}
+
+#conferenciaAbastecimentoPanel .ca-item.venda{background:#e5f5e9;border-color:#9bd5ad;border-left:4px solid #16803d}
+#conferenciaAbastecimentoPanel .ca-item.conferido,#conferenciaAbastecimentoPanel .ca-item.abastecido{background:#eaf2fc;border-left:4px solid #2563eb}
+#conferenciaAbastecimentoPanel .ca-item.avaria,#conferenciaAbastecimentoPanel .ca-item.estoque,#conferenciaAbastecimentoPanel .ca-item.validade{background:#fff0ef;border-left:4px solid #b91c1c}
+#conferenciaAbastecimentoPanel .ca-item.outros{background:#f4edfc;border-left:4px solid #7e22ce}
+.ca-status.venda{background:#ccebd5;color:#166534}.ca-status.conferido,.ca-status.abastecido{background:#dbeafe;color:#1d4ed8}.ca-status.avaria,.ca-status.estoque,.ca-status.validade{background:#fee2e2;color:#991b1b}.ca-status.outros{background:#ede9fe;color:#6b21a8}
+#conferenciaAbastecimentoPanel button.ca-stat{text-align:left;cursor:pointer;font:inherit}#conferenciaAbastecimentoPanel button.ca-stat[aria-pressed=true]{outline:2px solid #176a9e;outline-offset:-2px}
+@media(min-width:901px){#conferenciaAbastecimentoPanel .ca-summary{grid-template-columns:repeat(5,minmax(0,1fr))}}

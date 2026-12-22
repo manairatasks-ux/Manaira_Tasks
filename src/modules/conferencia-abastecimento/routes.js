@@ -40,6 +40,8 @@ async function removerFoto(f){if(f)await cloud().uploader.destroy(f.id,{resource
 router.use((req,res,next)=>{res.set('Cache-Control','no-store');next();});
 router.get('/estado',wrap(async(req,res)=>res.json({gestao:manager(req),mes:s.mesAtual(),foto_configurada:!!(process.env.CLOUDINARY_CLOUD_NAME&&process.env.CLOUDINARY_API_KEY&&process.env.CLOUDINARY_API_SECRET)})));
 router.get('/dashboard',wrap(async(req,res)=>res.json(await s.dashboard(query,req.query.mes))));
+router.get('/produtos',wrap(async(req,res)=>res.json(await s.buscarProdutos(query,req.query.busca))));
+router.post('/manual',wrap(async(req,res)=>res.status(201).json(await s.adicionarManual(pool,req.user.id,req.body||{}))));
 router.get('/fila',wrap(async(req,res)=>res.json(await s.fila(query,req.query))));
 router.get('/relatorios',wrap(async(req,res)=>res.json(await s.relatorios(query,req.query.pagina))));
 router.get('/relatorios/:id',wrap(async(req,res)=>res.json(await s.verRelatorio(query,req.params.id))));

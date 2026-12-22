@@ -44,3 +44,11 @@ CREATE TABLE IF NOT EXISTS ca_sync (
 );
 -- Índice auxiliar para conciliação por EAN sem varrer o catálogo para cada ocorrência.
 CREATE INDEX IF NOT EXISTS ca_gz_catalogo_ean_idx ON gz_produto_fornecedor_importado(loja,codigo_ean);
+
+-- V74.115: migração aditiva, preserva ocorrências e eventos existentes.
+ALTER TABLE ca_ocorrencias ALTER COLUMN ultimo_relatorio_id DROP NOT NULL;
+ALTER TABLE ca_ocorrencias ADD COLUMN IF NOT EXISTS inclusao_manual BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE ca_ocorrencias DROP CONSTRAINT IF EXISTS ca_ocorrencias_status_check;
+ALTER TABLE ca_ocorrencias ADD CONSTRAINT ca_ocorrencias_status_check CHECK(status IN ('pendente','divergente','deposito','conferido','abastecido','venda','avaria','estoque','validade','outros'));
+ALTER TABLE ca_ocorrencias DROP CONSTRAINT IF EXISTS ca_estado_resolucao;
+ALTER TABLE ca_ocorrencias ADD CONSTRAINT ca_estado_resolucao CHECK ((status IN ('pendente','divergente','deposito','avaria','estoque','validade','outros'))=(resolvido_em IS NULL));
